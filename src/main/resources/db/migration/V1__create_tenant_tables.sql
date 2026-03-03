@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS tenants (
+    id UUID PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    domain VARCHAR(180) NOT NULL UNIQUE,
+    status VARCHAR(30) NOT NULL,
+    mambu_branch_id VARCHAR(100),
+    mambu_loan_product_id VARCHAR(100),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    plan_tier VARCHAR(30) NOT NULL
+);
