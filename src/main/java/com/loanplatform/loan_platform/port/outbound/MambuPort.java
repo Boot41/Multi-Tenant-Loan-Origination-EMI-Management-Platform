@@ -5,7 +5,7 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProduc
 import com.loanplatform.loan_platform.dto.request.LoanProductConfigRequest;
 
 public interface MambuPort {
-    MambuBranchResponse createBranch(String tenantId, String name);
+    MambuBranchResponse createBranch(String tenantId, String name, String adminEmail, String adminPhone);
 
     MambuLoanProductResponse createLoanProduct(String branchEncodedKey, LoanProductConfigRequest config);
 }

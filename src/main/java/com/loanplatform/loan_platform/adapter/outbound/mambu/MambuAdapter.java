@@ -20,7 +20,7 @@ public class MambuAdapter implements MambuPort {
     private final MambuClient mambuClient;
 
     @Override
-    public MambuBranchResponse createBranch(String tenantId, String name) {
+    public MambuBranchResponse createBranch(String tenantId, String name, String adminEmail, String adminPhone) {
         String compactTenantId = tenantId.replace("-", "");
         String branchId = "branch_" + compactTenantId.substring(0, Math.min(compactTenantId.length(), 8)).toLowerCase(Locale.ROOT);
 
@@ -32,8 +32,8 @@ public class MambuAdapter implements MambuPort {
                         .country("IN")
                         .city("Bengaluru")
                         .build())
-                .emailAddress("admin@" + name.toLowerCase(Locale.ROOT).replace(" ", "") + ".com")
-                .phoneNumber("+910000000000")
+                .emailAddress(adminEmail)
+                .phoneNumber(adminPhone)
                 .notes("Tenant: " + name)
                 .build();
 

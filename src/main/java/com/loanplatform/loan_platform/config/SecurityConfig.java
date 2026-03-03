@@ -32,12 +32,13 @@ public class SecurityConfig {
 
     @Bean
     public UserDetailsService userDetailsService(
-            @Value("${app.security.admin.username:platform_admin}") String username,
-            @Value("${app.security.admin.password:platform123}") String password
+            @Value("${app.security.admin.username}") String username,
+            @Value("${app.security.admin.password}") String password,
+            PasswordEncoder passwordEncoder
     ) {
         return new InMemoryUserDetailsManager(
                 User.withUsername(username)
-                        .password("{noop}" + password)
+                        .password(passwordEncoder.encode(password))
                         .roles("PLATFORM_ADMIN")
                         .build()
         );

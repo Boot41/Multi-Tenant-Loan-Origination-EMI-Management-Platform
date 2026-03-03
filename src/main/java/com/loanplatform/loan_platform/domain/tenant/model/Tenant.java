@@ -1,6 +1,7 @@
 package com.loanplatform.loan_platform.domain.tenant.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -48,6 +49,9 @@ public class Tenant {
 
     @Column(name = "plan_tier", nullable = false, length = 30)
     private String planTier;
+
+    @Embedded
+    private LoanProductConfigSnapshot loanProductConfig;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
