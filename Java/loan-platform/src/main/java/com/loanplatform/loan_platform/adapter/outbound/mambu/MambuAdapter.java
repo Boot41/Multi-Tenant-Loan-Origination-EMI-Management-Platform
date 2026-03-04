@@ -5,8 +5,11 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResp
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanAccountResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentScheduleResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductCreateRequest;
@@ -18,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -96,5 +100,23 @@ public class MambuAdapter implements MambuPort {
     @Override
     public MambuLoanAccountResponse approveLoanAccount(String loanId, MambuLoanApproveRequest request) {
         return mambuClient.approveLoanAccount(loanId, request);
+    }
+
+    @Override
+    public MambuLoanDisbursementResponse disburseLoan(String loanId, MambuLoanDisbursementRequest request) {
+        return mambuClient.disburseLoan(loanId, request);
+    }
+
+    @Override
+    public MambuRepaymentScheduleResponse getRepaymentSchedule(String loanId) {
+        return mambuClient.getRepaymentSchedule(loanId);
+    }
+
+    @Override
+    public MambuLoanAccountResponse patchLoanState(String loanId, String loanState, String notes) {
+        return mambuClient.patchLoanState(loanId, Map.of(
+                "loanState", loanState,
+                "notes", notes == null ? "" : notes
+        ));
     }
 }

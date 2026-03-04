@@ -6,5 +6,7 @@ public enum LoanLifecycleEvent {
     EXPIRE_OFFERS,
     START_UNDER_VERIFICATION,
     APPROVE,
+    DISBURSE,
+    ACTIVATE_REPAYMENT,
     REJECT
 }

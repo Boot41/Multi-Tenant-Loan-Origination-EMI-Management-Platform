@@ -238,6 +238,13 @@ Returns all `ACTIVE` tenants with loan product comparison data.
 
 #### POST /api/v1/kyc/submit
 **Role:** `BORROWER`
+**Validation rules:**
+- `PAN_CARD` is mandatory.
+- At least one of `AADHAAR` or `ADDRESS_PROOF` is mandatory.
+- Duplicate `documentType` values are rejected.
+- Duplicate `documentNumber` values across submitted documents are rejected.
+- `PAN_CARD.documentNumber` must match PAN format (`ABCDE1234F`).
+- `AADHAAR.documentNumber` must be 12 digits.
 
 **Request:**
 ```json
@@ -250,7 +257,7 @@ Returns all `ACTIVE` tenants with loan product comparison data.
     },
     {
       "documentType": "AADHAAR",
-      "documentNumber": "XXXXXXXX1234",
+      "documentNumber": "987654321234",
       "documentReference": "s3://kyc-docs/borrower-id/aadhaar.pdf"
     }
   ]
@@ -273,6 +280,8 @@ Returns all `ACTIVE` tenants with loan product comparison data.
 
 #### PUT /api/v1/admin/kyc/{kycDocumentId}/verify
 **Role:** `TENANT_ADMIN (JWT with tenantId claim)`
+**Validation rules:**
+- Only non-archived documents in `PENDING` status can be verified/rejected.
 
 **Request (verified):**
 ```json
@@ -298,6 +307,11 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
 
 #### POST /api/v1/credit-profile
 **Role:** `BORROWER (JWT with tenantId + borrowerId claims)`
+**Validation rules:**
+- Allowed only when borrower status is `KYC_VERIFIED`.
+- Credit profile setup is one-time; repeated submissions return `409 CONFLICT`.
+- `employmentType` max length: 40.
+- `employerName` max length: 180.
 
 **Request:**
 ```json
@@ -329,6 +343,10 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
 
 #### POST /api/v1/loans/applications
 **Role:** `BORROWER`
+**Validation rules:**
+- `loanProductKey` max length: 100.
+- `loanPurpose` max length: 120.
+- `requestedDisbursementDate` must be today or a future date when provided.
 
 **Request:**
 ```json
@@ -338,7 +356,7 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
   "requestedAmount": 500000,
   "requestedTenureMonths": 36,
   "loanPurpose": "HOME_RENOVATION",
-  "requestedDisbursementDate": "2024-02-01"
+  "requestedDisbursementDate": "2026-04-01"
 }
 ```
 **Response 201:**
@@ -488,42 +506,88 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
 ```json
 {
   "disbursementDate": "2024-02-01",
-  "disbursementAccountNumber": "1234567890",
-  "disbursementBankIFSC": "SBIN0001234",
-  "idempotencyKey": "DISB:app_001:tenant_abc:20240201"
+  "firstRepaymentDate": "2024-03-01",
+  "notes": "Flow5 disbursement",
+  "stripeDestinationAccountId": "acct_1ABCxyz123"
 }
 ```
 **Response 200:**
 ```json
 {
-  "loanAccountId": "laccount_001",
-  "mambuLoanAccountId": "loan_mambu_001",
-  "mambuTransactionId": "txn_disb_001",
-  "disbursedAmount": 492500,
-  "disbursementDate": "2024-02-01",
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "mambuLoanId": "loan_mambu_001",
+  "status": "ACTIVE_REPAYMENT",
   "loanState": "ACTIVE_REPAYMENT",
-  "firstEmiDueDate": "2024-03-01",
-  "lastEmiDueDate": "2027-02-01"
+  "disbursementStatus": "COMPLETED",
+  "mambuDisbursementTxnId": "txn_disb_001",
+  "stripeTransferId": "tr_12345",
+  "netDisbursedAmount": 492500.00,
+  "processingFeeCharged": 7500.00,
+  "disbursedAt": "2024-02-01T09:00:00Z",
+  "firstRepaymentDate": "2024-03-01",
+  "totalInstallments": 36
 }
 ```
 
-#### GET /api/v1/loans/{loanAccountId}/schedule
+#### GET /api/v1/loans/{applicationId}/disbursement-status
 **Response 200:**
 ```json
 {
-  "loanAccountId": "laccount_001",
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "status": "ACTIVE_REPAYMENT",
+  "loanState": "ACTIVE_REPAYMENT",
+  "disbursementStatus": "COMPLETED",
+  "mambuDisbursementTxnId": "txn_disb_001",
+  "stripeTransferId": "tr_12345",
+  "netDisbursedAmount": 492500.00,
+  "processingFeeCharged": 7500.00,
+  "disbursedAt": "2024-02-01T09:00:00Z",
+  "firstRepaymentDate": "2024-03-01",
+  "scheduleFetchFailed": false,
+  "mambuDisburseSyncFailed": false,
+  "failureReason": null
+}
+```
+
+#### GET /api/v1/loans/{applicationId}/schedule
+**Response 200:**
+```json
+{
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "mambuLoanId": "loan_mambu_001",
   "totalInstallments": 36,
+  "firstDueDate": "2024-03-01",
+  "lastDueDate": "2027-02-01",
   "installments": [
     {
       "installmentNumber": 1,
       "dueDate": "2024-03-01",
       "principalAmount": 12551.10,
       "interestAmount": 4666.67,
-      "totalAmount": 17217.77,
-      "outstandingPrincipal": 487448.90,
-      "status": "PENDING"
+      "totalDue": 17217.77,
+      "status": "PENDING",
+      "mambuInstallmentState": "PENDING"
     }
   ]
+}
+```
+
+#### GET /api/v1/loans/{applicationId}/disbursement-details
+**Response 200:**
+```json
+{
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "mambuLoanId": "loan_mambu_001",
+  "status": "ACTIVE_REPAYMENT",
+  "loanState": "ACTIVE_REPAYMENT",
+  "disbursementStatus": "COMPLETED",
+  "mambuDisbursementTxnId": "txn_disb_001",
+  "stripeTransferId": "tr_12345",
+  "netDisbursedAmount": 492500.00,
+  "processingFeeCharged": 7500.00,
+  "disbursedAt": "2024-02-01T09:00:00Z",
+  "firstRepaymentDate": "2024-03-01",
+  "totalInstallments": 36
 }
 ```
 

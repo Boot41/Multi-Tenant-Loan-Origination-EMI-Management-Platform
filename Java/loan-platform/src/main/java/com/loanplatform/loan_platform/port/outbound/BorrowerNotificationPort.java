@@ -13,4 +13,6 @@ public interface BorrowerNotificationPort {
     void onLoanApproved(UUID borrowerId, UUID tenantId, UUID applicationId);
 
     void onLoanRejected(UUID borrowerId, UUID tenantId, UUID applicationId, String reason);
+
+    void onLoanDisbursed(UUID borrowerId, UUID tenantId, UUID applicationId, String summaryMessage);
 }

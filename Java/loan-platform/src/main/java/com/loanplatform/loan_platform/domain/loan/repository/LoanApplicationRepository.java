@@ -18,6 +18,15 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
 
     Optional<LoanApplication> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select application
+            from LoanApplication application
+            where application.id = :id
+              and application.tenantId = :tenantId
+            """)
+    Optional<LoanApplication> findByIdAndTenantIdForUpdate(@Param("id") UUID id, @Param("tenantId") UUID tenantId);
+
     Optional<LoanApplication> findByIdAndTenantIdAndBorrowerId(UUID id, UUID tenantId, UUID borrowerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -43,4 +52,8 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
     List<LoanApplication> findByTenantIdAndStatusOrderBySubmittedAtAsc(UUID tenantId, LoanApplicationStatus status);
 
     List<LoanApplication> findByMambuSyncFailedTrueAndStatus(LoanApplicationStatus status);
+
+    List<LoanApplication> findByMambuDisburseSyncFailedTrueAndStatus(LoanApplicationStatus status);
+
+    List<LoanApplication> findByScheduleFetchFailedTrueAndStatus(LoanApplicationStatus status);
 }
