@@ -12,16 +12,28 @@ import com.loanplatform.loan_platform.domain.loan.model.LoanInstallment;
 import com.loanplatform.loan_platform.domain.loan.model.LoanInstallmentStatus;
 import com.loanplatform.loan_platform.domain.loan.model.LoanLifecycleEvent;
 import com.loanplatform.loan_platform.domain.loan.model.LoanLifecycleState;
+import com.loanplatform.loan_platform.domain.loan.model.ReconciliationReport;
 import com.loanplatform.loan_platform.domain.loan.repository.EmiPaymentAttemptRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanApplicationRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanInstallmentRepository;
+import com.loanplatform.loan_platform.domain.loan.repository.ReconciliationReportRepository;
 import com.loanplatform.loan_platform.domain.tenant.model.Tenant;
 import com.loanplatform.loan_platform.domain.tenant.model.TenantStatus;
 import com.loanplatform.loan_platform.domain.tenant.repository.TenantRepository;
+import com.loanplatform.loan_platform.dto.request.EmiWaiveRequest;
+import com.loanplatform.loan_platform.dto.response.AdminDueInstallmentsResponse;
+import com.loanplatform.loan_platform.dto.response.AdminFailedInstallmentsResponse;
+import com.loanplatform.loan_platform.dto.response.AdminOverdueInstallmentsResponse;
+import com.loanplatform.loan_platform.dto.response.BorrowerInstallmentScheduleResponse;
+import com.loanplatform.loan_platform.dto.response.PaymentHistoryResponse;
+import com.loanplatform.loan_platform.dto.response.ReconciliationReportResponse;
 import com.loanplatform.loan_platform.exception.DuplicateEmiProcessingException;
 import com.loanplatform.loan_platform.exception.EmiCollectionPreconditionFailedException;
 import com.loanplatform.loan_platform.exception.LedgerSyncException;
+import com.loanplatform.loan_platform.exception.TenantIsolationViolationException;
+import com.loanplatform.loan_platform.mapper.EmiCollectionMapper;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
+import com.loanplatform.loan_platform.port.inbound.EmiCollectionUseCase;
 import com.loanplatform.loan_platform.port.outbound.KafkaEventPort;
 import com.loanplatform.loan_platform.port.outbound.LoanStateMachinePort;
 import lombok.RequiredArgsConstructor;
@@ -38,28 +50,33 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class EmiCollectionService {
+public class EmiCollectionService implements EmiCollectionUseCase {
 
     private final LoanInstallmentRepository loanInstallmentRepository;
     private final LoanApplicationRepository loanApplicationRepository;
     private final BorrowerRepository borrowerRepository;
     private final TenantRepository tenantRepository;
     private final EmiPaymentAttemptRepository emiPaymentAttemptRepository;
+    private final ReconciliationReportRepository reconciliationReportRepository;
     private final StripeGatewayService stripeGatewayService;
     private final KafkaEventPort kafkaEventPort;
     private final LoanStateMachinePort loanStateMachinePort;
     private final StringRedisTemplate stringRedisTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final EmiCollectionMapper emiCollectionMapper;
 
     @Value("${app.flow6.redis.idempotency-ttl-seconds:300}")
     private long redisTtlSeconds;
@@ -86,6 +103,132 @@ public class EmiCollectionService {
                         installment.getTenantId(), installment.getId(), ex);
             }
         }
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public BorrowerInstallmentScheduleResponse getInstallmentsForBorrower(UUID tenantId, UUID borrowerId, UUID applicationId) {
+        LoanApplication application = loanApplicationRepository.findByIdAndTenantId(applicationId, tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("Loan application not found: " + applicationId));
+        if (!borrowerId.equals(application.getBorrowerId())) {
+            throw new TenantIsolationViolationException("Borrower cannot access another borrower's installments");
+        }
+
+        List<LoanInstallment> installments = loanInstallmentRepository
+                .findByTenantIdAndBorrowerIdAndApplicationIdOrderByInstallmentNumberAsc(tenantId, borrowerId, applicationId);
+        return BorrowerInstallmentScheduleResponse.builder()
+                .applicationId(applicationId)
+                .borrowerId(borrowerId)
+                .mambuLoanId(application.getMambuLoanId())
+                .totalInstallments(installments.size())
+                .installments(installments.stream().map(emiCollectionMapper::toInstallmentItem).toList())
+                .build();
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public PaymentHistoryResponse getPaymentHistoryForBorrower(UUID tenantId, UUID borrowerId, UUID applicationId) {
+        LoanApplication application = loanApplicationRepository.findByIdAndTenantId(applicationId, tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("Loan application not found: " + applicationId));
+        if (!borrowerId.equals(application.getBorrowerId())) {
+            throw new TenantIsolationViolationException("Borrower cannot access another borrower's payment history");
+        }
+
+        List<LoanInstallment> paidInstallments = loanInstallmentRepository
+                .findByTenantIdAndBorrowerIdAndApplicationIdOrderByInstallmentNumberAsc(tenantId, borrowerId, applicationId)
+                .stream()
+                .filter(installment -> installment.getStatus() == LoanInstallmentStatus.PAID)
+                .toList();
+
+        List<PaymentHistoryResponse.PaymentItem> items = paidInstallments.stream()
+                .map(installment -> {
+                    EmiPaymentAttempt attempt = emiPaymentAttemptRepository.findTopByInstallmentIdOrderByAttemptedAtDesc(installment.getId())
+                            .orElse(EmiPaymentAttempt.builder().build());
+                    return emiCollectionMapper.toPaymentHistoryItem(installment, attempt);
+                })
+                .collect(Collectors.toList());
+
+        return PaymentHistoryResponse.builder()
+                .applicationId(applicationId)
+                .borrowerId(borrowerId)
+                .payments(items)
+                .build();
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public AdminDueInstallmentsResponse getDueTodayForAdmin(UUID tenantId, String statusFilter, int page, int size) {
+        LoanInstallmentStatus status = statusFilter == null || statusFilter.isBlank()
+                ? LoanInstallmentStatus.PENDING
+                : LoanInstallmentStatus.valueOf(statusFilter.trim().toUpperCase(Locale.ROOT));
+        List<LoanInstallment> list = loanInstallmentRepository
+                .findByTenantIdAndDueDateAndStatusOrderByInstallmentNumberAsc(tenantId, LocalDate.now(), status);
+        return AdminDueInstallmentsResponse.builder()
+                .page(page)
+                .size(size)
+                .total((long) list.size())
+                .installments(paginate(list, page, size).stream().map(emiCollectionMapper::toInstallmentItem).toList())
+                .build();
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public AdminFailedInstallmentsResponse getFailedForAdmin(UUID tenantId, int page, int size) {
+        List<LoanInstallment> failed = findFailedForTenant(tenantId);
+        return AdminFailedInstallmentsResponse.builder()
+                .page(page)
+                .size(size)
+                .total((long) failed.size())
+                .installments(paginate(failed, page, size).stream().map(emiCollectionMapper::toInstallmentItem).toList())
+                .build();
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public AdminOverdueInstallmentsResponse getOverdueForAdmin(UUID tenantId, int page, int size) {
+        List<LoanInstallment> overdue = findOverdueForTenant(tenantId);
+        return AdminOverdueInstallmentsResponse.builder()
+                .page(page)
+                .size(size)
+                .total((long) overdue.size())
+                .installments(paginate(overdue, page, size).stream().map(emiCollectionMapper::toInstallmentItem).toList())
+                .build();
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void waiveInstallment(UUID tenantId, UUID actorId, UUID installmentId, EmiWaiveRequest request) {
+        LoanInstallment installment = loanInstallmentRepository.findByIdAndTenantIdForUpdate(installmentId, tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("Installment not found: " + installmentId));
+        if (installment.getStatus() == LoanInstallmentStatus.PAID) {
+            throw new IllegalStateException("Cannot waive a paid installment");
+        }
+
+        installment.setStatus(LoanInstallmentStatus.WAIVED);
+        installment.setWaived(true);
+        installment.setWaivedBy(actorId);
+        installment.setWaivedAt(Instant.now());
+        installment.setWaivedReason(request.getReason());
+        installment.setPaymentFailureReason("WAIVED_BY_TENANT_ADMIN");
+        loanInstallmentRepository.save(installment);
+
+        kafkaEventPort.publish("emi.waived", tenantId, installment.getApplicationId(),
+                "installmentId=" + installmentId + ",actorId=" + actorId);
+    }
+
+    @Override
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public ReconciliationReportResponse getReconciliationReport(UUID tenantId, LocalDate reportDate) {
+        ReconciliationReport report = reconciliationReportRepository.findByTenantIdAndReportDate(tenantId, reportDate)
+                .orElseThrow(() -> new IllegalArgumentException("Reconciliation report not found for date " + reportDate));
+        return emiCollectionMapper.toReconciliationResponse(report);
     }
 
     @TenantAware
@@ -209,13 +352,21 @@ public class EmiCollectionService {
     @TenantAware
     @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
     public List<LoanInstallment> findDueTodayForTenant(UUID tenantId) {
-        return loanInstallmentRepository.findByTenantIdAndStatusOrderByDueDateAsc(tenantId, LoanInstallmentStatus.PENDING);
+        return loanInstallmentRepository.findByTenantIdAndDueDateAndStatusOrderByInstallmentNumberAsc(
+                tenantId,
+                LocalDate.now(),
+                LoanInstallmentStatus.PENDING
+        );
     }
 
     @TenantAware
     @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
     public List<LoanInstallment> findFailedForTenant(UUID tenantId) {
-        return loanInstallmentRepository.findByTenantIdAndStatusOrderByDueDateAsc(tenantId, LoanInstallmentStatus.RETRY_SCHEDULED);
+        return loanInstallmentRepository.findByTenantIdAndStatusAndDueDateLessThanEqual(
+                tenantId,
+                LoanInstallmentStatus.RETRY_SCHEDULED,
+                LocalDate.now()
+        );
     }
 
     @TenantAware
@@ -232,6 +383,22 @@ public class EmiCollectionService {
 
     public String buildIdempotencyKey(LoanInstallment installment) {
         return "idempotency:EMI:" + installment.getMambuLoanId() + ":" + installment.getInstallmentNumber() + ":" + installment.getTenantId();
+    }
+
+    private List<LoanInstallment> paginate(List<LoanInstallment> source, int page, int size) {
+        if (size <= 0) {
+            return List.of();
+        }
+        int safePage = Math.max(page, 0);
+        int from = safePage * size;
+        if (from >= source.size()) {
+            return List.of();
+        }
+        int to = Math.min(source.size(), from + size);
+        return source.stream()
+                .sorted(Comparator.comparing(LoanInstallment::getDueDate).thenComparing(LoanInstallment::getInstallmentNumber))
+                .toList()
+                .subList(from, to);
     }
 
     private List<String> validatePreconditions(LoanInstallment installment,

@@ -90,6 +90,28 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "DISBURSEMENT_IN_PROGRESS", ex.getMessage());
     }
 
+    @ExceptionHandler(EmiCollectionPreconditionFailedException.class)
+    public ResponseEntity<Map<String, Object>> handleEmiCollectionPreconditions(EmiCollectionPreconditionFailedException ex) {
+        Map<String, Object> body = baseBody(HttpStatus.UNPROCESSABLE_ENTITY, "EMI_PRECONDITION_FAILED", ex.getMessage());
+        body.put("failedConditions", ex.getFailedConditions());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(body);
+    }
+
+    @ExceptionHandler(DuplicateEmiProcessingException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateEmi(DuplicateEmiProcessingException ex) {
+        return build(HttpStatus.CONFLICT, "DUPLICATE_EMI_PROCESSING", ex.getMessage());
+    }
+
+    @ExceptionHandler(StripeWebhookValidationException.class)
+    public ResponseEntity<Map<String, Object>> handleStripeWebhookValidation(StripeWebhookValidationException ex) {
+        return build(HttpStatus.BAD_REQUEST, "INVALID_STRIPE_WEBHOOK_SIGNATURE", ex.getMessage());
+    }
+
+    @ExceptionHandler(LedgerSyncException.class)
+    public ResponseEntity<Map<String, Object>> handleLedgerSync(LedgerSyncException ex) {
+        return build(HttpStatus.BAD_GATEWAY, "LEDGER_SYNC_FAILED", ex.getMessage());
+    }
+
     @ExceptionHandler(RepaymentSchedulePersistenceException.class)
     public ResponseEntity<Map<String, Object>> handleSchedulePersistence(RepaymentSchedulePersistenceException ex) {
         return build(HttpStatus.BAD_GATEWAY, "SCHEDULE_PERSISTENCE_ERROR", ex.getMessage());
@@ -103,6 +125,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MambuIntegrationException.class)
     public ResponseEntity<Map<String, Object>> handleMambu(MambuIntegrationException ex) {
         return build(HttpStatus.BAD_GATEWAY, "MAMBU_INTEGRATION_ERROR", ex.getMessage());
+    }
+
+    @ExceptionHandler(StripeTransferException.class)
+    public ResponseEntity<Map<String, Object>> handleStripeTransfer(StripeTransferException ex) {
+        return build(HttpStatus.BAD_GATEWAY, "STRIPE_TRANSFER_ERROR", ex.getMessage());
     }
 
     @ExceptionHandler(MambuSimulationException.class)

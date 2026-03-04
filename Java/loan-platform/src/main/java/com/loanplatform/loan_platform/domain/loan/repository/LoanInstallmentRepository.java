@@ -44,6 +44,12 @@ public interface LoanInstallmentRepository extends JpaRepository<LoanInstallment
 
     List<LoanInstallment> findByTenantIdAndStatusOrderByDueDateAsc(UUID tenantId, LoanInstallmentStatus status);
 
+    List<LoanInstallment> findByTenantIdAndDueDateAndStatusOrderByInstallmentNumberAsc(
+            UUID tenantId,
+            LocalDate dueDate,
+            LoanInstallmentStatus status
+    );
+
     Optional<LoanInstallment> findByTenantIdAndStripePaymentIntentId(UUID tenantId, String stripePaymentIntentId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
