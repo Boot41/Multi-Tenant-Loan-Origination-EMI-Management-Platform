@@ -6,6 +6,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Component
@@ -39,6 +40,30 @@ public class TenantContextResolver {
             return UUID.fromString(borrowerId);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("JWT claim borrowerId must be a valid UUID", ex);
+        }
+    }
+
+    public UUID currentActorId() {
+        JwtAuthenticationToken jwtAuth = currentJwt();
+
+        String actorId = jwtAuth.getToken().getClaimAsString("userId");
+        if (actorId == null || actorId.isBlank()) {
+            actorId = jwtAuth.getToken().getClaimAsString("underwriterId");
+        }
+        if (actorId == null || actorId.isBlank()) {
+            actorId = jwtAuth.getToken().getClaimAsString("borrowerId");
+        }
+        if (actorId == null || actorId.isBlank()) {
+            actorId = jwtAuth.getToken().getSubject();
+        }
+        if (actorId == null || actorId.isBlank()) {
+            throw new IllegalArgumentException("Unable to resolve actor id from JWT");
+        }
+
+        try {
+            return UUID.fromString(actorId);
+        } catch (IllegalArgumentException ex) {
+            return UUID.nameUUIDFromBytes(actorId.getBytes(StandardCharsets.UTF_8));
         }
     }
 
