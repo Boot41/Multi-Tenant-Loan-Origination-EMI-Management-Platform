@@ -34,8 +34,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -53,12 +51,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class EmiCollectionServiceTest {
 
     @Mock
@@ -106,9 +104,9 @@ class EmiCollectionServiceTest {
         ReflectionTestUtils.setField(emiCollectionService, "redisTtlSeconds", 300L);
         ReflectionTestUtils.setField(emiCollectionService, "maxRetryCount", 3);
 
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(loanInstallmentRepository.save(any(LoanInstallment.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(emiPaymentAttemptRepository.save(any(EmiPaymentAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(loanInstallmentRepository.save(any(LoanInstallment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(emiPaymentAttemptRepository.save(any(EmiPaymentAttempt.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test

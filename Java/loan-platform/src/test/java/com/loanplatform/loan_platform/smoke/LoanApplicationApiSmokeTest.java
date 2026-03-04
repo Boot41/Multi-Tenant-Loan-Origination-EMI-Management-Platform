@@ -7,9 +7,6 @@ import com.loanplatform.loan_platform.domain.borrower.model.BorrowerStatus;
 import com.loanplatform.loan_platform.domain.borrower.model.CreditProfile;
 import com.loanplatform.loan_platform.domain.borrower.repository.BorrowerRepository;
 import com.loanplatform.loan_platform.domain.borrower.repository.CreditProfileRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanApplicationRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanOfferRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanStateHistoryRepository;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProduct;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProductConfigSnapshot;
 import com.loanplatform.loan_platform.domain.tenant.model.Tenant;
@@ -18,6 +15,7 @@ import com.loanplatform.loan_platform.domain.tenant.repository.LoanProductReposi
 import com.loanplatform.loan_platform.domain.tenant.repository.TenantRepository;
 import com.loanplatform.loan_platform.port.outbound.MambuPort;
 import com.loanplatform.loan_platform.security.JwtTokenService;
+import com.loanplatform.loan_platform.testsupport.DatabaseCleanupHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,15 +60,6 @@ class LoanApplicationApiSmokeTest {
     private CreditProfileRepository creditProfileRepository;
 
     @Autowired
-    private LoanApplicationRepository loanApplicationRepository;
-
-    @Autowired
-    private LoanOfferRepository loanOfferRepository;
-
-    @Autowired
-    private LoanStateHistoryRepository loanStateHistoryRepository;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @MockBean
@@ -96,19 +85,7 @@ class LoanApplicationApiSmokeTest {
     }
 
     private void resetDatabaseState() {
-        jdbcTemplate.execute("DELETE FROM emi_payment_attempts");
-        jdbcTemplate.execute("DELETE FROM loan_installments");
-        jdbcTemplate.execute("DELETE FROM loan_state_history");
-        jdbcTemplate.execute("DELETE FROM loan_offers");
-        jdbcTemplate.execute("DELETE FROM loan_documents");
-        jdbcTemplate.execute("DELETE FROM underwriter_decisions");
-        jdbcTemplate.execute("DELETE FROM loan_applications");
-        jdbcTemplate.execute("DELETE FROM kyc_documents");
-        jdbcTemplate.execute("DELETE FROM credit_profiles");
-        jdbcTemplate.execute("DELETE FROM borrowers");
-        jdbcTemplate.execute("DELETE FROM loan_products");
-        jdbcTemplate.execute("DELETE FROM reconciliation_reports");
-        jdbcTemplate.execute("DELETE FROM tenants");
+        DatabaseCleanupHelper.clearDomainTables(jdbcTemplate);
     }
 
     @Test

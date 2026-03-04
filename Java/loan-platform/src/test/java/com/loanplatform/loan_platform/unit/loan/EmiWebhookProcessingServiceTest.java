@@ -13,8 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -26,12 +24,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class EmiWebhookProcessingServiceTest {
 
     @Mock
@@ -55,7 +53,7 @@ class EmiWebhookProcessingServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(emiWebhookProcessingService, "maxRetryCount", 3);
         ReflectionTestUtils.setField(emiWebhookProcessingService, "webhookDedupeTtlSeconds", 86400L);
-        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
     }
 
     @Test
@@ -72,8 +70,6 @@ class EmiWebhookProcessingServiceTest {
                   }
                 }
                 """);
-        when(valueOperations.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
-
         assertThatThrownBy(() -> emiWebhookProcessingService.processEvent("payment_intent.succeeded", payload))
                 .isInstanceOf(StripeWebhookValidationException.class)
                 .hasMessageContaining("payment intent id is missing");

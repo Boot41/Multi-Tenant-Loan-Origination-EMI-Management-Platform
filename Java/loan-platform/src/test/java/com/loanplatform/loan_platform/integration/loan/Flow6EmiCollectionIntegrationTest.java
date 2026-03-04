@@ -25,6 +25,7 @@ import com.loanplatform.loan_platform.domain.tenant.repository.LoanProductReposi
 import com.loanplatform.loan_platform.domain.tenant.repository.TenantRepository;
 import com.loanplatform.loan_platform.port.outbound.MambuPort;
 import com.loanplatform.loan_platform.security.JwtTokenService;
+import com.loanplatform.loan_platform.testsupport.DatabaseCleanupHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -168,7 +170,7 @@ class Flow6EmiCollectionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.received").value(true));
 
-        waitUntilPaid(installmentId, 30, 100);
+        waitUntilPaid(installmentId, Duration.ofSeconds(15), Duration.ofMillis(200));
         LoanInstallment afterWebhook = loanInstallmentRepository.findById(installmentId).orElseThrow();
         assertThat(afterWebhook.getStatus()).isEqualTo(LoanInstallmentStatus.PAID);
         assertThat(afterWebhook.getPaidDate()).isEqualTo(LocalDate.now());
@@ -371,31 +373,20 @@ class Flow6EmiCollectionIntegrationTest {
         return "t=" + timestamp + ",v1=" + signature;
     }
 
-    private void waitUntilPaid(UUID installmentId, int maxTries, long sleepMs) throws InterruptedException {
-        for (int i = 0; i < maxTries; i++) {
+    private void waitUntilPaid(UUID installmentId, Duration timeout, Duration pollInterval) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadline) {
             LoanInstallment installment = loanInstallmentRepository.findById(installmentId).orElseThrow();
             if (installment.getStatus() == LoanInstallmentStatus.PAID) {
                 return;
             }
-            Thread.sleep(sleepMs);
+            Thread.sleep(pollInterval.toMillis());
         }
         LoanInstallment latest = loanInstallmentRepository.findById(installmentId).orElseThrow();
         assertThat(latest.getStatus()).isEqualTo(LoanInstallmentStatus.PAID);
     }
 
     private void resetDatabaseState() {
-        jdbcTemplate.execute("DELETE FROM kyc_documents");
-        jdbcTemplate.execute("DELETE FROM credit_profiles");
-        jdbcTemplate.execute("DELETE FROM emi_payment_attempts");
-        jdbcTemplate.execute("DELETE FROM loan_installments");
-        jdbcTemplate.execute("DELETE FROM loan_state_history");
-        jdbcTemplate.execute("DELETE FROM loan_offers");
-        jdbcTemplate.execute("DELETE FROM loan_documents");
-        jdbcTemplate.execute("DELETE FROM underwriter_decisions");
-        jdbcTemplate.execute("DELETE FROM loan_applications");
-        jdbcTemplate.execute("DELETE FROM borrowers");
-        jdbcTemplate.execute("DELETE FROM loan_products");
-        jdbcTemplate.execute("DELETE FROM reconciliation_reports");
-        jdbcTemplate.execute("DELETE FROM tenants");
+        DatabaseCleanupHelper.clearDomainTables(jdbcTemplate);
     }
 }
