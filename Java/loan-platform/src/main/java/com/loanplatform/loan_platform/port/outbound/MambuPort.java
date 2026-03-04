@@ -8,6 +8,8 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbur
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentScheduleResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
@@ -28,6 +30,8 @@ public interface MambuPort {
     MambuLoanAccountResponse approveLoanAccount(String loanId, MambuLoanApproveRequest request);
 
     MambuLoanDisbursementResponse disburseLoan(String loanId, MambuLoanDisbursementRequest request);
+
+    MambuRepaymentResponse postRepayment(String loanId, MambuRepaymentRequest request);
 
     MambuRepaymentScheduleResponse getRepaymentSchedule(String loanId);
 
