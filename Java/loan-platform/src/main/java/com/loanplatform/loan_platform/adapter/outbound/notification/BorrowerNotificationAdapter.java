@@ -24,4 +24,15 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
     public void onKycRejected(UUID borrowerId, UUID tenantId, String reason) {
         log.info("KYC rejected borrowerId={} tenantId={} reason={}", borrowerId, tenantId, reason);
     }
+
+    @Override
+    public void onLoanApproved(UUID borrowerId, UUID tenantId, UUID applicationId) {
+        log.info("Loan approved borrowerId={} tenantId={} applicationId={}", borrowerId, tenantId, applicationId);
+    }
+
+    @Override
+    public void onLoanRejected(UUID borrowerId, UUID tenantId, UUID applicationId, String reason) {
+        log.info("Loan rejected borrowerId={} tenantId={} applicationId={} reason={}",
+                borrowerId, tenantId, applicationId, reason);
+    }
 }
