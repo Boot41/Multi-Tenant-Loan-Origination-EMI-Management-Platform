@@ -22,6 +22,7 @@ import com.loanplatform.loan_platform.exception.LoanApplicationNotFoundException
 import com.loanplatform.loan_platform.exception.MambuIntegrationException;
 import com.loanplatform.loan_platform.exception.RepaymentSchedulePersistenceException;
 import com.loanplatform.loan_platform.mapper.DisbursementMapper;
+import com.loanplatform.loan_platform.adapter.outbound.stripe.StripeGatewayService;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
 import com.loanplatform.loan_platform.port.inbound.DisbursementUseCase;
 import com.loanplatform.loan_platform.port.outbound.BorrowerNotificationPort;
@@ -60,6 +61,7 @@ public class DisbursementService implements DisbursementUseCase {
     private final KafkaEventPort kafkaEventPort;
     private final BorrowerNotificationPort borrowerNotificationPort;
     private final StringRedisTemplate stringRedisTemplate;
+    private final StripeGatewayService stripeGatewayService;
 
     @Value("${app.flow5.redis.idempotency-ttl-seconds:300}")
     private long idempotencyTtlSeconds;
@@ -111,6 +113,16 @@ public class DisbursementService implements DisbursementUseCase {
             application.setMambuDisburseSyncFailed(false);
             application.setScheduleFetchFailed(false);
             application.setSchedulePersistedAt(Instant.now());
+
+            String stripeTransferId = stripeGatewayService.createDisbursementTransfer(
+                    tenantId,
+                    applicationId,
+                    application.getNetDisbursedAmount(),
+                    request.getStripeDestinationAccountId()
+            );
+            if (stripeTransferId != null && !stripeTransferId.isBlank()) {
+                application.setStripeTransferId(stripeTransferId);
+            }
             loanApplicationRepository.save(application);
 
             saveStateHistory(application, disbursedState, activeRepaymentState, LoanLifecycleEvent.ACTIVATE_REPAYMENT,
