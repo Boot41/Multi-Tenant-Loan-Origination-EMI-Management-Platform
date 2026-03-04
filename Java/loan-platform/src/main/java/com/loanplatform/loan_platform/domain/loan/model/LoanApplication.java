@@ -112,6 +112,40 @@ public class LoanApplication {
     @Column(name = "mambu_sync_failed", nullable = false)
     private boolean mambuSyncFailed;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "disbursement_status", nullable = false, length = 30)
+    private DisbursementStatus disbursementStatus;
+
+    @Column(name = "mambu_disbursement_txn_id", length = 120)
+    private String mambuDisbursementTxnId;
+
+    @Column(name = "stripe_transfer_id", length = 120)
+    private String stripeTransferId;
+
+    @Column(name = "net_disbursed_amount", precision = 19, scale = 2)
+    private BigDecimal netDisbursedAmount;
+
+    @Column(name = "processing_fee_charged", precision = 19, scale = 2)
+    private BigDecimal processingFeeCharged;
+
+    @Column(name = "disbursed_at")
+    private Instant disbursedAt;
+
+    @Column(name = "first_repayment_date")
+    private LocalDate firstRepaymentDate;
+
+    @Column(name = "schedule_fetch_failed", nullable = false)
+    private boolean scheduleFetchFailed;
+
+    @Column(name = "mambu_disburse_sync_failed", nullable = false)
+    private boolean mambuDisburseSyncFailed;
+
+    @Column(name = "disbursement_failure_reason", length = 500)
+    private String disbursementFailureReason;
+
+    @Column(name = "schedule_persisted_at")
+    private Instant schedulePersistedAt;
+
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 
@@ -128,6 +162,9 @@ public class LoanApplication {
         this.updatedAt = now;
         if (this.submittedAt == null) {
             this.submittedAt = now;
+        }
+        if (this.disbursementStatus == null) {
+            this.disbursementStatus = DisbursementStatus.PENDING;
         }
     }
 

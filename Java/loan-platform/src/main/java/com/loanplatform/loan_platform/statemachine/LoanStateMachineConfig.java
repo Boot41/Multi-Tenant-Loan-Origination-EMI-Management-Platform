@@ -21,6 +21,8 @@ public class LoanStateMachineConfig {
         register(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.START_UNDER_VERIFICATION, LoanLifecycleState.UNDER_VERIFICATION);
         register(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.APPROVE, LoanLifecycleState.APPROVED);
         register(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.REJECT, LoanLifecycleState.REJECTED);
+        register(LoanLifecycleState.APPROVED, LoanLifecycleEvent.DISBURSE, LoanLifecycleState.DISBURSED);
+        register(LoanLifecycleState.DISBURSED, LoanLifecycleEvent.ACTIVATE_REPAYMENT, LoanLifecycleState.ACTIVE_REPAYMENT);
     }
 
     public LoanLifecycleState resolve(LoanLifecycleState fromState, LoanLifecycleEvent event) {
