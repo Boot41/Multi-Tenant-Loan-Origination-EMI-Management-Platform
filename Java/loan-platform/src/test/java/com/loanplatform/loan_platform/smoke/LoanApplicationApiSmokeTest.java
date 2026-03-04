@@ -25,6 +25,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -69,6 +70,9 @@ class LoanApplicationApiSmokeTest {
     @Autowired
     private LoanStateHistoryRepository loanStateHistoryRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @MockBean
     private MambuPort mambuPort;
 
@@ -77,13 +81,7 @@ class LoanApplicationApiSmokeTest {
 
     @BeforeEach
     void setUp() {
-        loanStateHistoryRepository.deleteAll();
-        loanOfferRepository.deleteAll();
-        loanApplicationRepository.deleteAll();
-        creditProfileRepository.deleteAll();
-        borrowerRepository.deleteAll();
-        loanProductRepository.deleteAll();
-        tenantRepository.deleteAll();
+        resetDatabaseState();
 
         tenantId = createTenant();
         createLoanProduct(tenantId);
@@ -95,6 +93,22 @@ class LoanApplicationApiSmokeTest {
                 .annualPercentageRate(BigDecimal.valueOf(14.5))
                 .totalAmountRepaid(BigDecimal.valueOf(619839.72))
                 .build());
+    }
+
+    private void resetDatabaseState() {
+        jdbcTemplate.execute("DELETE FROM emi_payment_attempts");
+        jdbcTemplate.execute("DELETE FROM loan_installments");
+        jdbcTemplate.execute("DELETE FROM loan_state_history");
+        jdbcTemplate.execute("DELETE FROM loan_offers");
+        jdbcTemplate.execute("DELETE FROM loan_documents");
+        jdbcTemplate.execute("DELETE FROM underwriter_decisions");
+        jdbcTemplate.execute("DELETE FROM loan_applications");
+        jdbcTemplate.execute("DELETE FROM kyc_documents");
+        jdbcTemplate.execute("DELETE FROM credit_profiles");
+        jdbcTemplate.execute("DELETE FROM borrowers");
+        jdbcTemplate.execute("DELETE FROM loan_products");
+        jdbcTemplate.execute("DELETE FROM reconciliation_reports");
+        jdbcTemplate.execute("DELETE FROM tenants");
     }
 
     @Test
