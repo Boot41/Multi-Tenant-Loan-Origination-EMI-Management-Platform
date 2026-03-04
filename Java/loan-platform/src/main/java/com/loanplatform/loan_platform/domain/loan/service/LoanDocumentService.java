@@ -13,25 +13,57 @@ import com.loanplatform.loan_platform.domain.loan.repository.LoanStateHistoryRep
 import com.loanplatform.loan_platform.dto.request.LoanDocumentUploadRequest;
 import com.loanplatform.loan_platform.dto.response.LoanDocumentResponse;
 import com.loanplatform.loan_platform.exception.LoanApplicationNotFoundException;
+import com.loanplatform.loan_platform.exception.UnderwriterDecisionConflictException;
 import com.loanplatform.loan_platform.mapper.LoanDocumentMapper;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
 import com.loanplatform.loan_platform.port.outbound.KafkaEventPort;
 import com.loanplatform.loan_platform.port.outbound.LoanStateMachinePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class LoanDocumentService {
+
+    private static final String BANK_ACCOUNT_DETAILS = "BANK_ACCOUNT_DETAILS";
+    private static final String INCOME_SOURCE_PROOF = "INCOME_SOURCE_PROOF";
+    private static final String LAND_PAPER = "LAND_PAPER";
+    private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^A-Z0-9]+");
+    private static final Map<String, String> DOCUMENT_TYPE_ALIASES = Map.ofEntries(
+            Map.entry("BANK_ACCOUNT_DETAILS", BANK_ACCOUNT_DETAILS),
+            Map.entry("BANK_ACCOUNT_DETAIL", BANK_ACCOUNT_DETAILS),
+            Map.entry("BANK_DETAILS", BANK_ACCOUNT_DETAILS),
+            Map.entry("ACCOUNT_DETAILS", BANK_ACCOUNT_DETAILS),
+            Map.entry("ACCOUNT_DETAIL_DOC", BANK_ACCOUNT_DETAILS),
+            Map.entry("BANK_STATEMENT", BANK_ACCOUNT_DETAILS),
+            Map.entry("INCOME_SOURCE_PROOF", INCOME_SOURCE_PROOF),
+            Map.entry("INCOME_SOURCE", INCOME_SOURCE_PROOF),
+            Map.entry("INCOME_PROOF", INCOME_SOURCE_PROOF),
+            Map.entry("SOURCE_OF_INCOME", INCOME_SOURCE_PROOF),
+            Map.entry("SALARY_SLIP", INCOME_SOURCE_PROOF),
+            Map.entry("PAYSLIP", INCOME_SOURCE_PROOF),
+            Map.entry("LAND_PAPER", LAND_PAPER),
+            Map.entry("LAND_DOCUMENT", LAND_PAPER),
+            Map.entry("PROPERTY_PAPER", LAND_PAPER),
+            Map.entry("COLLATERAL_DOCUMENT", LAND_PAPER),
+            Map.entry("EXTRA_COLLATERAL_DOCUMENT", LAND_PAPER)
+    );
 
     private final LoanApplicationRepository loanApplicationRepository;
     private final LoanDocumentRepository loanDocumentRepository;
@@ -39,6 +71,10 @@ public class LoanDocumentService {
     private final LoanStateMachinePort loanStateMachinePort;
     private final KafkaEventPort kafkaEventPort;
     private final LoanDocumentMapper loanDocumentMapper;
+    @Value("${app.flow4.documents.low-amount-max:300000}")
+    private BigDecimal lowAmountMax;
+    @Value("${app.flow4.documents.mid-amount-max:700000}")
+    private BigDecimal midAmountMax;
 
     @TenantAware
     @Transactional(propagation = Propagation.REQUIRED)
@@ -62,11 +98,12 @@ public class LoanDocumentService {
             throw new IllegalStateException("Documents cannot be uploaded after final underwriting decision");
         }
 
-        String normalizedType = request.getDocumentType().trim().toUpperCase(Locale.ROOT);
+        String normalizedType = normalizeDocumentType(request.getDocumentType());
+        String normalizedReference = request.getDocumentReference().trim();
         List<LoanDocument> existingDocuments = loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId);
         boolean duplicateReference = existingDocuments.stream()
-                .anyMatch(doc -> doc.getDocumentType().equals(normalizedType)
-                        && doc.getDocumentReference().equals(request.getDocumentReference()));
+                .anyMatch(doc -> normalizeDocumentType(doc.getDocumentType()).equals(normalizedType)
+                        && doc.getDocumentReference().equals(normalizedReference));
         if (duplicateReference) {
             throw new IllegalArgumentException("Duplicate document upload for same application/documentType/reference");
         }
@@ -77,11 +114,17 @@ public class LoanDocumentService {
                 .borrowerId(borrowerId)
                 .tenantId(tenantId)
                 .documentType(normalizedType)
-                .documentReference(request.getDocumentReference())
+                .documentReference(normalizedReference)
                 .status(LoanDocumentStatus.UPLOADED)
                 .build());
 
-        transitionToUnderVerificationIfRequired(application, requestId, "borrower:" + borrowerId);
+        transitionToUnderVerificationIfRequired(
+                application,
+                existingDocuments,
+                normalizedType,
+                requestId,
+                "borrower:" + borrowerId
+        );
 
         kafkaEventPort.publish(
                 "loan.documents.uploaded",
@@ -123,8 +166,38 @@ public class LoanDocumentService {
         return loanDocumentRepository.countByTenantIdAndApplicationId(tenantId, applicationId);
     }
 
-    private void transitionToUnderVerificationIfRequired(LoanApplication application, String requestId, String changedBy) {
+    @TenantAware
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
+    public void validateRequiredDocumentsForDecision(UUID tenantId, LoanApplication application) {
+        if (!tenantId.equals(application.getTenantId())) {
+            throw new IllegalArgumentException("Tenant mismatch while validating required documents");
+        }
+
+        List<LoanDocument> documents = loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, application.getId());
+        Set<String> uploadedTypes = documents.stream()
+                .map(doc -> normalizeDocumentType(doc.getDocumentType()))
+                .collect(Collectors.toSet());
+        Set<String> missingTypes = requiredDocumentTypes(application).stream()
+                .filter(requiredType -> !uploadedTypes.contains(requiredType))
+                .collect(Collectors.toSet());
+        if (!missingTypes.isEmpty()) {
+            throw new UnderwriterDecisionConflictException(
+                    "Missing required documents for decision: " + String.join(", ", missingTypes)
+            );
+        }
+    }
+
+    private void transitionToUnderVerificationIfRequired(
+            LoanApplication application,
+            List<LoanDocument> existingDocuments,
+            String newlyUploadedDocumentType,
+            String requestId,
+            String changedBy
+    ) {
         if (application.getStatus() == LoanApplicationStatus.UNDER_VERIFICATION) {
+            return;
+        }
+        if (!hasAllRequiredDocuments(application, existingDocuments, newlyUploadedDocumentType)) {
             return;
         }
 
@@ -152,5 +225,46 @@ public class LoanDocumentService {
                 application.getId(),
                 "state=" + nextState.name()
         );
+    }
+
+    private boolean hasAllRequiredDocuments(
+            LoanApplication application,
+            List<LoanDocument> existingDocuments,
+            String newlyUploadedDocumentType
+    ) {
+        Set<String> uploadedDocumentTypes = existingDocuments.stream()
+                .map(doc -> normalizeDocumentType(doc.getDocumentType()))
+                .collect(Collectors.toCollection(HashSet::new));
+        uploadedDocumentTypes.add(newlyUploadedDocumentType);
+        return uploadedDocumentTypes.containsAll(requiredDocumentTypes(application));
+    }
+
+    private Set<String> requiredDocumentTypes(LoanApplication application) {
+        if (application.getRequestedAmount() == null) {
+            throw new IllegalStateException("requestedAmount is required for document verification policy");
+        }
+        if (lowAmountMax.compareTo(midAmountMax) > 0) {
+            throw new IllegalStateException("Invalid document threshold configuration: low-amount-max must be <= mid-amount-max");
+        }
+
+        BigDecimal requestedAmount = application.getRequestedAmount();
+        Set<String> requiredTypes = new HashSet<>();
+        requiredTypes.add(BANK_ACCOUNT_DETAILS);
+        if (requestedAmount.compareTo(lowAmountMax) > 0) {
+            requiredTypes.add(INCOME_SOURCE_PROOF);
+        }
+        if (requestedAmount.compareTo(midAmountMax) > 0) {
+            requiredTypes.add(LAND_PAPER);
+        }
+        return requiredTypes;
+    }
+
+    private String normalizeDocumentType(String documentType) {
+        String normalized = NON_ALPHANUMERIC.matcher(documentType.trim().toUpperCase(Locale.ROOT))
+                .replaceAll("_")
+                .replaceAll("^_+", "")
+                .replaceAll("_+$", "")
+                .replaceAll("_{2,}", "_");
+        return DOCUMENT_TYPE_ALIASES.getOrDefault(normalized, normalized);
     }
 }

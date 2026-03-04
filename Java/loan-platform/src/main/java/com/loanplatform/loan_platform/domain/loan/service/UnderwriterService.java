@@ -98,6 +98,7 @@ public class UnderwriterService {
         if (application.getStatus() != LoanApplicationStatus.UNDER_VERIFICATION) {
             throw new UnderwriterDecisionConflictException("Application is not in UNDER_VERIFICATION state");
         }
+        loanDocumentService.validateRequiredDocumentsForDecision(tenantId, application);
         if (underwriterDecisionRepository.existsByApplicationId(applicationId)) {
             throw new UnderwriterDecisionConflictException("Underwriter decision already recorded for application");
         }

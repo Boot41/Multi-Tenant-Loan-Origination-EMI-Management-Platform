@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -145,6 +146,7 @@ class UnderwriterServiceTest {
         assertThat(application.getMambuLoanId()).isEqualTo("LN_1001");
         assertThat(application.isMambuSyncFailed()).isFalse();
 
+        verify(loanDocumentService, times(1)).validateRequiredDocumentsForDecision(tenantId, application);
         verify(mambuPort, times(1)).createLoanAccount(any());
         verify(mambuPort, times(1)).approveLoanAccount(eq("LN_1001"), any());
         verify(kafkaEventPort, times(1)).publish(eq("loan.application.approved"), eq(tenantId), eq(applicationId), any());
@@ -185,9 +187,38 @@ class UnderwriterServiceTest {
         assertThat(application.getStatus()).isEqualTo(LoanApplicationStatus.REJECTED);
         assertThat(application.getLoanState()).isEqualTo(LoanLifecycleState.REJECTED);
         assertThat(application.getRejectionReason()).isEqualTo("Income proof mismatch");
+        verify(loanDocumentService, times(1)).validateRequiredDocumentsForDecision(tenantId, application);
         verify(mambuPort, never()).createLoanAccount(any());
         verify(mambuPort, never()).approveLoanAccount(any(), any());
         verify(kafkaEventPort, times(1)).publish(eq("loan.application.rejected"), eq(tenantId), eq(applicationId), any());
+    }
+
+    @Test
+    void decide_missingRequiredDocuments_throwsConflictException() {
+        UUID tenantId = UUID.randomUUID();
+        UUID applicationId = UUID.randomUUID();
+        UUID underwriterId = UUID.randomUUID();
+
+        LoanApplication application = LoanApplication.builder()
+                .id(applicationId)
+                .tenantId(tenantId)
+                .status(LoanApplicationStatus.UNDER_VERIFICATION)
+                .loanState(LoanLifecycleState.UNDER_VERIFICATION)
+                .build();
+
+        when(loanApplicationRepository.findByIdAndTenantId(applicationId, tenantId)).thenReturn(Optional.of(application));
+        doThrow(new UnderwriterDecisionConflictException("Missing required documents for decision: INCOME_SOURCE_PROOF"))
+                .when(loanDocumentService).validateRequiredDocumentsForDecision(tenantId, application);
+
+        assertThatThrownBy(() -> underwriterService.decide(
+                tenantId,
+                underwriterId,
+                applicationId,
+                UnderwriterDecisionRequest.builder().decision(UnderwriterDecisionType.APPROVED).build()
+        )).isInstanceOf(UnderwriterDecisionConflictException.class)
+                .hasMessageContaining("Missing required documents");
+
+        verify(underwriterDecisionRepository, never()).save(any(UnderwriterDecision.class));
     }
 
     @Test

@@ -141,20 +141,35 @@ class Flow4DocumentApprovalIntegrationTest {
         String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
         String underwriterToken = adminToken(tenantA, "underwriter-a");
 
-        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A");
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 500000);
 
         mockMvc.perform(post("/api/v1/loans/{applicationId}/documents", applicationId)
                         .header("Authorization", "Bearer " + borrowerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "documentType": "INCOME_PROOF",
+                                  "documentType": "account detail doc",
+                                  "documentReference": "s3://loan-docs/appA/bank-details.pdf"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.applicationId").value(applicationId.toString()))
+                .andExpect(jsonPath("$.status").value("UPLOADED"))
+                .andExpect(jsonPath("$.documentType").value("BANK_ACCOUNT_DETAILS"));
+
+        mockMvc.perform(post("/api/v1/loans/{applicationId}/documents", applicationId)
+                        .header("Authorization", "Bearer " + borrowerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "documentType": "income proof",
                                   "documentReference": "s3://loan-docs/appA/income-proof.pdf"
                                 }
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.applicationId").value(applicationId.toString()))
-                .andExpect(jsonPath("$.status").value("UPLOADED"));
+                .andExpect(jsonPath("$.status").value("UPLOADED"))
+                .andExpect(jsonPath("$.documentType").value("INCOME_SOURCE_PROOF"));
 
         mockMvc.perform(get("/api/v1/underwriter/queue")
                         .header("Authorization", "Bearer " + underwriterToken))
@@ -191,8 +206,9 @@ class Flow4DocumentApprovalIntegrationTest {
         String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
         String underwriterToken = adminToken(tenantA, "underwriter-a");
 
-        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A");
-        uploadDocument(applicationId, borrowerToken, "INCOME_PROOF", "s3://loan-docs/appA/income-proof.pdf");
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 500000);
+        uploadDocument(applicationId, borrowerToken, "account detail doc", "s3://loan-docs/appA/bank-details.pdf");
+        uploadDocument(applicationId, borrowerToken, "income_source", "s3://loan-docs/appA/income-proof.pdf");
 
         mockMvc.perform(post("/api/v1/loans/{applicationId}/decision", applicationId)
                         .header("Authorization", "Bearer " + underwriterToken)
@@ -225,8 +241,8 @@ class Flow4DocumentApprovalIntegrationTest {
         String borrowerTokenB = borrowerToken(tenantB, borrowerB, "borrower.b@flow4.dev");
         String underwriterTokenB = adminToken(tenantB, "underwriter-b");
 
-        UUID applicationId = createAndSelectOffer(tenantA, borrowerTokenA, "LP_TENANT_A");
-        uploadDocument(applicationId, borrowerTokenA, "ADDRESS_PROOF", "s3://loan-docs/appA/address.pdf");
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerTokenA, "LP_TENANT_A", 500000);
+        uploadDocument(applicationId, borrowerTokenA, "bank_details", "s3://loan-docs/appA/address.pdf");
 
         mockMvc.perform(get("/api/v1/loans/{applicationId}/documents", applicationId)
                         .header("Authorization", "Bearer " + borrowerTokenB))
@@ -249,7 +265,7 @@ class Flow4DocumentApprovalIntegrationTest {
     @Test
     void uploadDocument_invalidPayload_returnsBadRequestValidationError() throws Exception {
         String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
-        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A");
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 500000);
 
         mockMvc.perform(post("/api/v1/loans/{applicationId}/documents", applicationId)
                         .header("Authorization", "Bearer " + borrowerToken)
@@ -269,7 +285,8 @@ class Flow4DocumentApprovalIntegrationTest {
         String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
         String underwriterToken = adminToken(tenantA, "underwriter-a");
 
-        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A");
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 500000);
+        uploadDocument(applicationId, borrowerToken, "bank statement", "s3://loan-docs/appA/bank-proof.pdf");
         uploadDocument(applicationId, borrowerToken, "INCOME_PROOF", "s3://loan-docs/appA/failure-case.pdf");
 
         when(mambuPort.createLoanAccount(any())).thenThrow(new RuntimeException("Mambu create failed"));
@@ -307,7 +324,73 @@ class Flow4DocumentApprovalIntegrationTest {
         assertThat(retried.getMambuLoanId()).isEqualTo("LN_FLOW4_RETRY");
     }
 
-    private UUID createAndSelectOffer(UUID tenantId, String borrowerToken, String productKey) throws Exception {
+    @Test
+    void uploadDocument_lowAmountOnlyBankDetails_entersUnderwriterQueue() throws Exception {
+        String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
+        String underwriterToken = adminToken(tenantA, "underwriter-a");
+
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 250000);
+        uploadDocument(applicationId, borrowerToken, "bank account details", "s3://loan-docs/appA/low-amount-bank.pdf");
+
+        mockMvc.perform(get("/api/v1/underwriter/queue")
+                        .header("Authorization", "Bearer " + underwriterToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.queue[0].applicationId").value(applicationId.toString()))
+                .andExpect(jsonPath("$.queue[0].status").value("UNDER_VERIFICATION"));
+    }
+
+    @Test
+    void underwriterDecision_highAmountWithoutLandPaper_returnsConflict_thenSucceedsAfterUpload() throws Exception {
+        String borrowerToken = borrowerToken(tenantA, borrowerA, "borrower.a@flow4.dev");
+        String underwriterToken = adminToken(tenantA, "underwriter-a");
+
+        UUID applicationId = createAndSelectOffer(tenantA, borrowerToken, "LP_TENANT_A", 900000);
+        uploadDocument(applicationId, borrowerToken, "bank account detail", "s3://loan-docs/appA/high-bank.pdf");
+        uploadDocument(applicationId, borrowerToken, "income proof", "s3://loan-docs/appA/high-income.pdf");
+
+        mockMvc.perform(get("/api/v1/underwriter/queue")
+                        .header("Authorization", "Bearer " + underwriterToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+
+        mockMvc.perform(post("/api/v1/loans/{applicationId}/decision", applicationId)
+                        .header("Authorization", "Bearer " + underwriterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "decision": "APPROVED",
+                                  "remarks": "Try before collateral doc"
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("UNDERWRITER_DECISION_CONFLICT"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("UNDER_VERIFICATION")));
+
+        uploadDocument(applicationId, borrowerToken, "property paper", "s3://loan-docs/appA/high-land.pdf");
+
+        mockMvc.perform(get("/api/v1/underwriter/queue")
+                        .header("Authorization", "Bearer " + underwriterToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.queue[0].applicationId").value(applicationId.toString()));
+
+        mockMvc.perform(post("/api/v1/loans/{applicationId}/decision", applicationId)
+                        .header("Authorization", "Bearer " + underwriterToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "decision": "APPROVED",
+                                  "remarks": "All required docs uploaded"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value("APPROVED"))
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.loanState").value("APPROVED"));
+    }
+
+    private UUID createAndSelectOffer(UUID tenantId, String borrowerToken, String productKey, int requestedAmount) throws Exception {
         String submitResponse = mockMvc.perform(
                         post("/api/v1/loans/applications")
                                 .header("Authorization", "Bearer " + borrowerToken)
@@ -315,11 +398,11 @@ class Flow4DocumentApprovalIntegrationTest {
                                 .content("""
                                         {
                                           "loanProductKey": "%s",
-                                          "requestedAmount": 500000,
+                                          "requestedAmount": %d,
                                           "requestedTenureMonths": 36,
                                           "loanPurpose": "Flow 4 Test"
                                         }
-                                        """.formatted(productKey))
+                                        """.formatted(productKey, requestedAmount))
                 )
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("APPLICATION_SUBMITTED"))
