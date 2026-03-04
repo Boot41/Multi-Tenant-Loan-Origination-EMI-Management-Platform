@@ -29,6 +29,9 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
     @Value("${app.notification.email.from-address:no-reply@loanos.local}")
     private String emailFromAddress;
 
+    @Value("${app.notification.email.override-to:}")
+    private String emailOverrideTo;
+
     @Value("${app.notification.sms.enabled:false}")
     private boolean smsEnabled;
 
@@ -40,6 +43,9 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
 
     @Value("${app.notification.sms.sender-id:LOANOS}")
     private String smsSenderId;
+
+    @Value("${app.notification.sms.override-to:}")
+    private String smsOverrideTo;
 
     private final RestClient restClient = RestClient.builder().build();
 
@@ -86,22 +92,32 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
             return;
         }
 
+        String emailRecipient = (emailOverrideTo != null && !emailOverrideTo.isBlank())
+                ? emailOverrideTo.trim()
+                : borrower.getEmail();
         if (emailEnabled) {
-            sendEmail(borrower.getEmail(), subject, messageBody);
+            sendEmail(emailRecipient, subject, messageBody);
         } else {
             log.info("Email notification disabled borrowerId={} tenantId={} email={} subject={} body={}",
-                    borrowerId, tenantId, borrower.getEmail(), subject, messageBody);
+                    borrowerId, tenantId, emailRecipient, subject, messageBody);
         }
 
+        String smsRecipient = (smsOverrideTo != null && !smsOverrideTo.isBlank())
+                ? smsOverrideTo.trim()
+                : borrower.getMobile();
         if (smsEnabled) {
-            sendSms(borrower.getMobile(), messageBody);
+            sendSms(smsRecipient, messageBody);
         } else {
             log.info("SMS notification disabled borrowerId={} tenantId={} mobile={} body={}",
-                    borrowerId, tenantId, borrower.getMobile(), messageBody);
+                    borrowerId, tenantId, smsRecipient, messageBody);
         }
     }
 
     private void sendEmail(String toEmail, String subject, String body) {
+        if (toEmail == null || toEmail.isBlank()) {
+            log.warn("Email notification skipped due to blank recipient subject={}", subject);
+            return;
+        }
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
         if (mailSender == null) {
             log.warn("JavaMailSender unavailable. Email skipped to={} subject={}", toEmail, subject);
@@ -122,6 +138,10 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
     }
 
     private void sendSms(String mobile, String body) {
+        if (mobile == null || mobile.isBlank()) {
+            log.warn("SMS notification skipped due to blank recipient");
+            return;
+        }
         try {
             restClient.post()
                     .uri(smsProviderUrl)
