@@ -211,7 +211,7 @@ After all tests pass, generate `/docs/sessions/session-flow-{N}-{timestamp}.md`:
 | 3 | Loan Application & Offer Generation | ✅ COMPLETE |
 | 4 | Document Submission & Approval | ⬜ NOT STARTED |
 | 5 | Loan Disbursement & Schedule | ✅ COMPLETE |
-| 6 | EMI Collection & Reconciliation | ⬜ NOT STARTED |
+| 6 | EMI Collection & Reconciliation | 🔵 IN PROGRESS |
 | 7 | Prepayment & Foreclosure | ⬜ NOT STARTED |
 | 8 | NPA Flagging & Recovery | ⬜ NOT STARTED |
 | 9 | Tenant Admin Dashboard & Analytics | ⬜ NOT STARTED |

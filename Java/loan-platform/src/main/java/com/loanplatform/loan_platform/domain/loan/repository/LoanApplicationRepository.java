@@ -2,6 +2,7 @@ package com.loanplatform.loan_platform.domain.loan.repository;
 
 import com.loanplatform.loan_platform.domain.loan.model.LoanApplication;
 import com.loanplatform.loan_platform.domain.loan.model.LoanApplicationStatus;
+import com.loanplatform.loan_platform.domain.loan.model.LoanLifecycleState;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -33,6 +34,14 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
     @Query("""
             select application
             from LoanApplication application
+            where application.stripeTransferId = :stripeTransferId
+            """)
+    Optional<LoanApplication> findByStripeTransferIdForUpdate(@Param("stripeTransferId") String stripeTransferId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select application
+            from LoanApplication application
             where application.id = :id
               and application.tenantId = :tenantId
               and application.borrowerId = :borrowerId
@@ -56,4 +65,6 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
     List<LoanApplication> findByMambuDisburseSyncFailedTrueAndStatus(LoanApplicationStatus status);
 
     List<LoanApplication> findByScheduleFetchFailedTrueAndStatus(LoanApplicationStatus status);
+
+    Optional<LoanApplication> findByIdAndTenantIdAndLoanState(UUID id, UUID tenantId, LoanLifecycleState loanState);
 }

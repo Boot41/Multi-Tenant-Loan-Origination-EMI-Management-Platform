@@ -9,6 +9,8 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbur
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentScheduleResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
@@ -105,6 +107,11 @@ public class MambuAdapter implements MambuPort {
     @Override
     public MambuLoanDisbursementResponse disburseLoan(String loanId, MambuLoanDisbursementRequest request) {
         return mambuClient.disburseLoan(loanId, request);
+    }
+
+    @Override
+    public MambuRepaymentResponse postRepayment(String loanId, MambuRepaymentRequest request) {
+        return mambuClient.postRepayment(loanId, request);
     }
 
     @Override

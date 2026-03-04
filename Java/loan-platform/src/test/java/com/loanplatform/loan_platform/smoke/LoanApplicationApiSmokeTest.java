@@ -7,9 +7,6 @@ import com.loanplatform.loan_platform.domain.borrower.model.BorrowerStatus;
 import com.loanplatform.loan_platform.domain.borrower.model.CreditProfile;
 import com.loanplatform.loan_platform.domain.borrower.repository.BorrowerRepository;
 import com.loanplatform.loan_platform.domain.borrower.repository.CreditProfileRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanApplicationRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanOfferRepository;
-import com.loanplatform.loan_platform.domain.loan.repository.LoanStateHistoryRepository;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProduct;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProductConfigSnapshot;
 import com.loanplatform.loan_platform.domain.tenant.model.Tenant;
@@ -18,6 +15,7 @@ import com.loanplatform.loan_platform.domain.tenant.repository.LoanProductReposi
 import com.loanplatform.loan_platform.domain.tenant.repository.TenantRepository;
 import com.loanplatform.loan_platform.port.outbound.MambuPort;
 import com.loanplatform.loan_platform.security.JwtTokenService;
+import com.loanplatform.loan_platform.testsupport.DatabaseCleanupHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +23,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -61,13 +60,7 @@ class LoanApplicationApiSmokeTest {
     private CreditProfileRepository creditProfileRepository;
 
     @Autowired
-    private LoanApplicationRepository loanApplicationRepository;
-
-    @Autowired
-    private LoanOfferRepository loanOfferRepository;
-
-    @Autowired
-    private LoanStateHistoryRepository loanStateHistoryRepository;
+    private JdbcTemplate jdbcTemplate;
 
     @MockBean
     private MambuPort mambuPort;
@@ -77,13 +70,7 @@ class LoanApplicationApiSmokeTest {
 
     @BeforeEach
     void setUp() {
-        loanStateHistoryRepository.deleteAll();
-        loanOfferRepository.deleteAll();
-        loanApplicationRepository.deleteAll();
-        creditProfileRepository.deleteAll();
-        borrowerRepository.deleteAll();
-        loanProductRepository.deleteAll();
-        tenantRepository.deleteAll();
+        resetDatabaseState();
 
         tenantId = createTenant();
         createLoanProduct(tenantId);
@@ -95,6 +82,10 @@ class LoanApplicationApiSmokeTest {
                 .annualPercentageRate(BigDecimal.valueOf(14.5))
                 .totalAmountRepaid(BigDecimal.valueOf(619839.72))
                 .build());
+    }
+
+    private void resetDatabaseState() {
+        DatabaseCleanupHelper.clearDomainTables(jdbcTemplate);
     }
 
     @Test

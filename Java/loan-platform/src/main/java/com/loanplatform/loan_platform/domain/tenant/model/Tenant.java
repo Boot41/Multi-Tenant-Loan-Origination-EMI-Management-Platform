@@ -46,6 +46,9 @@ public class Tenant {
     @Column(name = "mambu_branch_encoded_key", length = 100)
     private String mambuBranchEncodedKey;
 
+    @Column(name = "stripe_account_id", length = 120)
+    private String stripeAccountId;
+
     @Column(name = "plan_tier", nullable = false, length = 30)
     private String planTier;
 

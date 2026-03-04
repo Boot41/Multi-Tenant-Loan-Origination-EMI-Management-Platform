@@ -75,6 +75,12 @@ public class Borrower {
     @Column(name = "mambu_client_key", length = 100)
     private String mambuClientKey;
 
+    @Column(name = "stripe_customer_id", length = 120)
+    private String stripeCustomerId;
+
+    @Column(name = "stripe_payment_method_id", length = 120)
+    private String stripePaymentMethodId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -9,6 +9,8 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbur
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentScheduleResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
@@ -46,6 +48,10 @@ public interface MambuClient {
     @PostMapping("/api/v2/loans/{loanId}/disbursement")
     MambuLoanDisbursementResponse disburseLoan(@PathVariable("loanId") String loanId,
                                                @RequestBody MambuLoanDisbursementRequest request);
+
+    @PostMapping("/api/v2/loans/{loanId}/repayments")
+    MambuRepaymentResponse postRepayment(@PathVariable("loanId") String loanId,
+                                         @RequestBody MambuRepaymentRequest request);
 
     @GetMapping("/api/v2/loans/{loanId}/schedule")
     MambuRepaymentScheduleResponse getRepaymentSchedule(@PathVariable("loanId") String loanId);

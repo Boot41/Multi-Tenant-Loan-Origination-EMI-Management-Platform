@@ -23,6 +23,8 @@ public class LoanStateMachineConfig {
         register(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.REJECT, LoanLifecycleState.REJECTED);
         register(LoanLifecycleState.APPROVED, LoanLifecycleEvent.DISBURSE, LoanLifecycleState.DISBURSED);
         register(LoanLifecycleState.DISBURSED, LoanLifecycleEvent.ACTIVATE_REPAYMENT, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_COLLECTED, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_RETRY_EXHAUSTED, LoanLifecycleState.ACTIVE_REPAYMENT);
     }
 
     public LoanLifecycleState resolve(LoanLifecycleState fromState, LoanLifecycleEvent event) {

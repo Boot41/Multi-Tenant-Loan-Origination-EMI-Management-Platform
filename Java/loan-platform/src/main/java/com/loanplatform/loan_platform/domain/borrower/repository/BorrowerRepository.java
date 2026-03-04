@@ -24,5 +24,7 @@ public interface BorrowerRepository extends JpaRepository<Borrower, UUID> {
 
     Optional<Borrower> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    Optional<Borrower> findByIdAndTenantIdAndStripeCustomerIdIsNotNullAndStripePaymentMethodIdIsNotNull(UUID id, UUID tenantId);
+
     List<Borrower> findByStatusAndMambuClientIdIsNull(BorrowerStatus status);
 }

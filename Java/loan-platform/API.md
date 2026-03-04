@@ -550,6 +550,7 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
 ```
 
 #### GET /api/v1/loans/{applicationId}/schedule
+**Response 409:** when borrower tries before loan reaches `ACTIVE_REPAYMENT` with successful disbursement completion.
 **Response 200:**
 ```json
 {
@@ -595,30 +596,154 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
 
 ### FLOW 6 — EMI Collection
 
-#### GET /api/v1/loans/{loanAccountId}/payments
+#### GET /api/v1/loans/{applicationId}/installments
 **Response 200:**
 ```json
 {
-  "loanAccountId": "laccount_001",
-  "payments": [
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "borrowerId": "550e8400-e29b-41d4-a716-446655440111",
+  "mambuLoanId": "loan_mambu_001",
+  "totalInstallments": 36,
+  "installments": [
     {
-      "paymentId": "pay_001",
+      "installmentId": "550e8400-e29b-41d4-a716-446655440121",
       "installmentNumber": 1,
-      "paidAmount": 17217.77,
-      "paidAt": "2024-03-01T09:00:00Z",
+      "dueDate": "2024-03-01",
+      "principalAmount": 12551.10,
+      "interestAmount": 4666.67,
+      "totalDue": 17217.77,
+      "paymentStatus": "PAID",
+      "stripePaymentStatus": "succeeded",
       "stripePaymentIntentId": "pi_3abc123",
-      "mambuTransactionId": "txn_rep_001",
-      "status": "COLLECTED"
+      "paidDate": "2024-03-01",
+      "retryCount": 0
     }
   ]
 }
 ```
 
+#### GET /api/v1/loans/{applicationId}/payment-history
+**Response 200:**
+```json
+{
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "borrowerId": "550e8400-e29b-41d4-a716-446655440111",
+  "payments": [
+    {
+      "installmentId": "550e8400-e29b-41d4-a716-446655440121",
+      "installmentNumber": 1,
+      "paidAmount": 17217.77,
+      "paidDate": "2024-03-01",
+      "stripePaymentIntentId": "pi_3abc123",
+      "stripeStatus": "succeeded",
+      "mambuTransactionId": "txn_rep_001",
+      "mambuTransactionKey": "8a8abf1b",
+      "status": "PAID",
+      "attemptedAt": "2024-03-01T09:00:03Z"
+    }
+  ]
+}
+```
+
+#### GET /api/v1/admin/emi/due-today
+**Query:** `?paymentStatus=PENDING&page=0&size=20`
+**Response 200:**
+```json
+{
+  "page": 0,
+  "size": 20,
+  "total": 42,
+  "installments": [
+    {
+      "installmentId": "550e8400-e29b-41d4-a716-446655440121",
+      "installmentNumber": 3,
+      "dueDate": "2024-03-01",
+      "principalAmount": 12551.10,
+      "interestAmount": 4666.67,
+      "totalDue": 17217.77,
+      "paymentStatus": "PENDING",
+      "stripePaymentStatus": null,
+      "stripePaymentIntentId": null,
+      "paidDate": null,
+      "retryCount": 0
+    }
+  ]
+}
+```
+
+#### GET /api/v1/admin/emi/failed
+**Response 200:** same pagination wrapper with installments in `RETRY_SCHEDULED`.
+
+#### GET /api/v1/admin/emi/overdue
+**Response 200:** same pagination wrapper with installments in `OVERDUE`.
+
+#### POST /api/v1/admin/emi/{installmentId}/waive
+**Request:**
+```json
+{ "reason": "Medical emergency waiver approved by tenant admin" }
+```
+**Response 200:** empty body.
+
+#### GET /api/v1/admin/reconciliation/{date}
+`{date}` format: `YYYY-MM-DD`
+**Response 200:**
+```json
+{
+  "reportDate": "2024-03-01",
+  "totalDueCount": 42,
+  "totalCollectedCount": 36,
+  "totalFailedCount": 6,
+  "totalAmountDue": 723145.10,
+  "totalAmountCollected": 619839.72,
+  "mambuTotalPosted": 619839.72,
+  "discrepancyAmount": 0.00,
+  "reconciled": true,
+  "reviewedBy": null,
+  "reviewedAt": null
+}
+```
+
+#### Scheduler/Async Behavior (Flow 6)
+- 09:00 IST: collection dispatch
+- 18:00 IST: retry dispatch
+- 23:00 IST: tenant reconciliation report generation
+- every 5 minutes: Mambu sync retry for collected-but-not-posted installments
+
+#### Idempotency Key
+`idempotency:EMI:{mambuLoanId}:{emiNumber}:{tenantId}`
+
+Used in:
+- Redis pre-check lock
+- Stripe `Idempotency-Key` during PaymentIntent creation
+- Mambu repayment `externalId`
+
 #### POST /api/v1/webhooks/stripe
-Stripe webhook receiver.
-**Headers:** `Stripe-Signature: t=xxx,v1=xxx`
-**Request:** Stripe event JSON (payment_intent.succeeded or payment_intent.payment_failed)
+Stripe webhook receiver for Flow 5 + Flow 6.
+
+**Flow 6 handled events:**
+- `payment_intent.succeeded`
+- `payment_intent.payment_failed`
+- `payment_intent.requires_action`
+- `payment_intent.canceled`
+
+**Headers:** `Stripe-Signature: t=xxx,v1=xxx`  
+**Behavior:** verifies signature; returns `200` quickly; processes Flow 6 payload asynchronously.  
 **Response 200:** `{ "received": true }`
+
+**Flow 5 backward compatibility:** also handles `transfer.failed` / `payout.failed`.
+```json
+{
+  "received": true
+}
+```
+
+**Webhook Rejection 400:**
+```json
+{
+  "received": false,
+  "error": "INVALID_SIGNATURE"
+    }
+```
 
 ---
 
