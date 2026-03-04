@@ -750,36 +750,105 @@ Stripe webhook receiver for Flow 5 + Flow 6.
 ### FLOW 7 — Prepayment
 
 #### POST /api/v1/loans/{loanAccountId}/prepayment/simulate
-**Request:** `{ "prepaymentAmount": 200000, "prepaymentType": "PARTIAL", "prepaymentDate": "2024-06-01" }`
+**Role:** `BORROWER`
+
+**Request (partial):**
+```json
+{
+  "prepaymentType": "PARTIAL",
+  "amount": 100000,
+  "requestedDate": "2026-03-04"
+}
+```
+
+**Request (full foreclosure):**
+```json
+{
+  "prepaymentType": "FULL",
+  "requestedDate": "2026-03-04"
+}
+```
+
 **Response 200:**
 ```json
 {
-  "loanAccountId": "laccount_001",
+  "quoteId": "550e8400-e29b-41d4-a716-446655440901",
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "loanAccountId": "LN_ABC_001",
   "prepaymentType": "PARTIAL",
-  "prepaymentAmount": 200000,
-  "outstandingBeforePrepayment": 420000,
-  "outstandingAfterPrepayment": 220000,
-  "prepaymentPenalty": 4000,
-  "totalPayable": 204000,
-  "revisedEmiAmount": 10234.56,
-  "revisedTenureMonths": 24,
-  "revisedSchedule": [ /* installments array */ ]
+  "principalOutstanding": 400000.00,
+  "accruedInterest": 0.00,
+  "prepaymentPenalty": 0.00,
+  "totalPayable": 100000.00,
+  "quoteGeneratedAt": "2026-03-04T15:40:00Z",
+  "quoteExpiresAt": "2026-03-04T15:55:00Z",
+  "options": [
+    {
+      "option": "REDUCE_TENURE_KEEP_EMI",
+      "revisedOutstanding": 300000.00,
+      "estimatedEmi": 17000.00,
+      "estimatedTenureMonths": 18,
+      "note": "Keep current EMI and reduce remaining tenure"
+    },
+    {
+      "option": "REDUCE_EMI_KEEP_TENURE",
+      "revisedOutstanding": 300000.00,
+      "estimatedEmi": 12500.00,
+      "estimatedTenureMonths": 24,
+      "note": "Keep current tenure and reduce monthly EMI"
+    }
+  ]
 }
 ```
 
 #### POST /api/v1/loans/{loanAccountId}/prepayment/execute
-**Request:** `{ "prepaymentType": "FULL", "confirmedAmount": 224000, "idempotencyKey": "PREPAY:laccount_001:20240601" }`
+**Role:** `BORROWER`
+
+**Request:**
+```json
+{
+  "prepaymentType": "FULL",
+  "requestedAmount": 412100.00,
+  "quoteId": "550e8400-e29b-41d4-a716-446655440901",
+  "idempotencyKey": "FORECLOSE:LN_ABC_001:tenant_001"
+}
+```
+
 **Response 200:**
 ```json
 {
-  "loanAccountId": "laccount_001",
-  "loanState": "FORECLOSED",
-  "prepaymentAmount": 224000,
-  "stripePaymentIntentId": "pi_fore_001",
-  "mambuTransactionId": "txn_fore_001",
-  "closedAt": "2024-06-01T10:00:00Z"
+  "requestId": "550e8400-e29b-41d4-a716-446655440902",
+  "applicationId": "550e8400-e29b-41d4-a716-446655440101",
+  "loanAccountId": "LN_ABC_001",
+  "prepaymentType": "FULL",
+  "prepaymentOption": null,
+  "requestedAmount": 412100.00,
+  "stripePaymentIntentId": "pi_3abc123",
+  "stripeStatus": "requires_confirmation",
+  "mambuTransactionId": null,
+  "status": "PAYMENT_PENDING",
+  "loanState": "ACTIVE_REPAYMENT",
+  "nocAvailable": false,
+  "message": "Payment initiated; awaiting Stripe confirmation",
+  "createdAt": "2026-03-04T15:41:00Z",
+  "updatedAt": "2026-03-04T15:41:00Z"
 }
 ```
+
+#### GET /api/v1/loans/{loanAccountId}/prepayment/{requestId}
+**Role:** `BORROWER`
+
+Returns latest status for a borrower-initiated prepayment request.
+
+#### GET /api/v1/admin/prepayments
+**Role:** `TENANT_ADMIN`
+
+Read-only prepayment/foreclosure activity list for portfolio dashboard.
+
+#### GET /api/v1/loans/{loanAccountId}/noc
+**Role:** `BORROWER` or `TENANT_ADMIN`
+
+Returns NOC metadata only after successful foreclosure (`CLOSED_OBLIGATIONS_MET`).
 
 ---
 
