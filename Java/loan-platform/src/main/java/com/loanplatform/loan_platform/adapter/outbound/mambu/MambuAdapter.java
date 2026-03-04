@@ -4,6 +4,9 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchCrea
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanAccountResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductCreateRequest;
@@ -83,5 +86,15 @@ public class MambuAdapter implements MambuPort {
     @Override
     public MambuLoanSimulationResponse simulateLoan(MambuLoanSimulationRequest request) {
         return mambuClient.simulateLoan(request);
+    }
+
+    @Override
+    public MambuLoanAccountResponse createLoanAccount(MambuLoanCreateRequest request) {
+        return mambuClient.createLoanAccount(request);
+    }
+
+    @Override
+    public MambuLoanAccountResponse approveLoanAccount(String loanId, MambuLoanApproveRequest request) {
+        return mambuClient.approveLoanAccount(loanId, request);
     }
 }

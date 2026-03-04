@@ -3,6 +3,9 @@ package com.loanplatform.loan_platform.port.outbound;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanAccountResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductResponse;
@@ -16,4 +19,8 @@ public interface MambuPort {
     MambuClientResponse createClient(MambuClientCreateRequest request);
 
     MambuLoanSimulationResponse simulateLoan(MambuLoanSimulationRequest request);
+
+    MambuLoanAccountResponse createLoanAccount(MambuLoanCreateRequest request);
+
+    MambuLoanAccountResponse approveLoanAccount(String loanId, MambuLoanApproveRequest request);
 }

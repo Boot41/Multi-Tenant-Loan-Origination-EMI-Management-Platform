@@ -9,4 +9,8 @@ public interface BorrowerNotificationPort {
     void onKycVerified(UUID borrowerId, UUID tenantId);
 
     void onKycRejected(UUID borrowerId, UUID tenantId, String reason);
+
+    void onLoanApproved(UUID borrowerId, UUID tenantId, UUID applicationId);
+
+    void onLoanRejected(UUID borrowerId, UUID tenantId, UUID applicationId, String reason);
 }

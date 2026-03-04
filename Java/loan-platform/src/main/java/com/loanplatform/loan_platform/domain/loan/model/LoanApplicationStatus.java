@@ -7,7 +7,7 @@ public enum LoanApplicationStatus {
     APPLICATION_SUBMITTED,
     OFFER_SELECTED,
     OFFER_EXPIRED,
-    UNDER_REVIEW,
+    UNDER_VERIFICATION,
     APPROVED,
     DISBURSED,
     ACTIVE_REPAYMENT,
@@ -18,7 +18,7 @@ public enum LoanApplicationStatus {
         return EnumSet.of(
                 APPLICATION_SUBMITTED,
                 OFFER_SELECTED,
-                UNDER_REVIEW,
+                UNDER_VERIFICATION,
                 APPROVED,
                 DISBURSED,
                 ACTIVE_REPAYMENT

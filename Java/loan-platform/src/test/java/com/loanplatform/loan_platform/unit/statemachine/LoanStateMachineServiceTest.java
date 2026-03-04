@@ -36,4 +36,22 @@ class LoanStateMachineServiceTest {
         assertThatThrownBy(() -> loanStateMachineService.transition(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.SUBMIT))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void transition_startUnderVerificationFromOfferSelected_movesToUnderVerification() {
+        LoanLifecycleState next = loanStateMachineService.transition(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.START_UNDER_VERIFICATION);
+        assertThat(next).isEqualTo(LoanLifecycleState.UNDER_VERIFICATION);
+    }
+
+    @Test
+    void transition_approveFromUnderVerification_movesToApproved() {
+        LoanLifecycleState next = loanStateMachineService.transition(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.APPROVE);
+        assertThat(next).isEqualTo(LoanLifecycleState.APPROVED);
+    }
+
+    @Test
+    void transition_rejectFromUnderVerification_movesToRejected() {
+        LoanLifecycleState next = loanStateMachineService.transition(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.REJECT);
+        assertThat(next).isEqualTo(LoanLifecycleState.REJECTED);
+    }
 }

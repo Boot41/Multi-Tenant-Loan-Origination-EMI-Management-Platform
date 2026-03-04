@@ -2,7 +2,11 @@ package com.loanplatform.loan_platform.domain.loan.repository;
 
 import com.loanplatform.loan_platform.domain.loan.model.LoanApplication;
 import com.loanplatform.loan_platform.domain.loan.model.LoanApplicationStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -16,7 +20,27 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
 
     Optional<LoanApplication> findByIdAndTenantIdAndBorrowerId(UUID id, UUID tenantId, UUID borrowerId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select application
+            from LoanApplication application
+            where application.id = :id
+              and application.tenantId = :tenantId
+              and application.borrowerId = :borrowerId
+            """)
+    Optional<LoanApplication> findForUpdate(
+            @Param("id") UUID id,
+            @Param("tenantId") UUID tenantId,
+            @Param("borrowerId") UUID borrowerId
+    );
+
+    Optional<LoanApplication> findByIdAndTenantIdAndStatus(UUID id, UUID tenantId, LoanApplicationStatus status);
+
     boolean existsByTenantIdAndBorrowerIdAndStatusIn(UUID tenantId, UUID borrowerId, Collection<LoanApplicationStatus> statuses);
 
     List<LoanApplication> findByStatusAndOffersExpiresAtBefore(LoanApplicationStatus status, Instant now);
+
+    List<LoanApplication> findByTenantIdAndStatusOrderBySubmittedAtAsc(UUID tenantId, LoanApplicationStatus status);
+
+    List<LoanApplication> findByMambuSyncFailedTrueAndStatus(LoanApplicationStatus status);
 }
