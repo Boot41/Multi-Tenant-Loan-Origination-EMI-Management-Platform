@@ -1,9 +1,11 @@
 package com.loanplatform.loan_platform.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,6 +24,7 @@ public class LoanApplicationRequest {
     private UUID borrowerId;
 
     @NotBlank
+    @Size(max = 100)
     private String loanProductKey;
 
     @NotNull
@@ -33,7 +36,9 @@ public class LoanApplicationRequest {
     private Integer requestedTenureMonths;
 
     @NotBlank
+    @Size(max = 120)
     private String loanPurpose;
 
+    @FutureOrPresent(message = "requestedDisbursementDate must be today or a future date")
     private LocalDate requestedDisbursementDate;
 }

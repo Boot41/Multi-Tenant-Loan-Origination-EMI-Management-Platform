@@ -219,6 +219,45 @@ class BorrowerFlowIntegrationTest {
     }
 
     @Test
+    void submitKyc_sameDocumentNumberAcrossPanAndAadhaar_returns400() throws Exception {
+        String registerResponse = mockMvc.perform(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(registerRequest(tenantA, "rahul+duplicate-doc@example.com"))
+                )
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String borrowerJwt = objectMapper.readTree(registerResponse).path("accessToken").asText();
+
+        mockMvc.perform(
+                        post("/api/v1/kyc/submit")
+                                .header("Authorization", "Bearer " + borrowerJwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {
+                                          "documents": [
+                                            {
+                                              "documentType": "PAN_CARD",
+                                              "documentNumber": "ABCDE1234F",
+                                              "documentReference": "s3://kyc/pan.pdf"
+                                            },
+                                            {
+                                              "documentType": "AADHAAR",
+                                              "documentNumber": "ABCDE1234F",
+                                              "documentReference": "s3://kyc/aadhaar.pdf"
+                                            }
+                                          ]
+                                        }
+                                        """)
+                )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     void adminTenantIsolationViolation_returns403() throws Exception {
         String registerResponse = mockMvc.perform(
                         post("/api/v1/auth/register")
@@ -335,6 +374,66 @@ class BorrowerFlowIntegrationTest {
         Borrower borrower = borrowerRepository.findById(borrowerId).orElseThrow();
         assertThat(borrower.getStatus()).isEqualTo(BorrowerStatus.CREDIT_PROFILE_COMPLETE);
         assertThat(borrower.getMambuClientId()).isNull();
+    }
+
+    @Test
+    void creditProfile_secondSubmission_returns409Conflict() throws Exception {
+        String registerResponse = mockMvc.perform(
+                        post("/api/v1/auth/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(registerRequest(tenantA, "rahul+repeat-credit@example.com"))
+                )
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String borrowerJwt = objectMapper.readTree(registerResponse).path("accessToken").asText();
+        String adminJwt = loginTenantAdmin(tenantA);
+
+        String kycResponse = mockMvc.perform(
+                        post("/api/v1/kyc/submit")
+                                .header("Authorization", "Bearer " + borrowerJwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(kycSubmissionRequest(true))
+                )
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        JsonNode docs = objectMapper.readTree(kycResponse).path("submittedDocs");
+        for (JsonNode doc : docs) {
+            UUID docId = UUID.fromString(doc.path("kycDocumentId").asText());
+            mockMvc.perform(
+                            put("/api/v1/admin/kyc/{kycDocumentId}/verify", docId)
+                                    .header("Authorization", "Bearer " + adminJwt)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("""
+                                            {
+                                              "decision": "VERIFIED"
+                                            }
+                                            """)
+                    )
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(
+                        post("/api/v1/credit-profile")
+                                .header("Authorization", "Bearer " + borrowerJwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(creditProfileRequest(760, 120000, 25000))
+                )
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(
+                        post("/api/v1/credit-profile")
+                                .header("Authorization", "Bearer " + borrowerJwt)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(creditProfileRequest(780, 150000, 30000))
+                )
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
     }
 
     private String registerRequest(UUID tenantId, String email) {

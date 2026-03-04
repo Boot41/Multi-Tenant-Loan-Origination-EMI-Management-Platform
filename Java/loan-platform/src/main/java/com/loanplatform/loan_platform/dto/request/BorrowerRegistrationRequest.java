@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,15 +24,18 @@ import java.util.UUID;
 public class BorrowerRegistrationRequest {
 
     @NotBlank
+    @Size(max = 100)
     @Schema(example = "Rahul")
     private String firstName;
 
     @NotBlank
+    @Size(max = 100)
     @Schema(example = "Sharma")
     private String lastName;
 
     @NotBlank
     @Email
+    @Size(max = 180)
     @Schema(example = "rahul.sharma@email.com")
     private String email;
 
@@ -40,6 +44,7 @@ public class BorrowerRegistrationRequest {
     private String password;
 
     @NotBlank
+    @Size(max = 20)
     @Pattern(regexp = "^\\+?[1-9][0-9]{9,14}$", message = "Invalid mobile number")
     @Schema(example = "+919876543210")
     private String mobile;
@@ -50,6 +55,7 @@ public class BorrowerRegistrationRequest {
     private LocalDate dateOfBirth;
 
     @NotBlank
+    @Size(max = 20)
     @Schema(example = "MALE")
     private String gender;
 

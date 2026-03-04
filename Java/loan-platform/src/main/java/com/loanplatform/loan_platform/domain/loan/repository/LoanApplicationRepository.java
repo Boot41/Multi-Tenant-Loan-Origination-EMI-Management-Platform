@@ -30,6 +30,10 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
 
     Optional<LoanApplication> findByIdAndTenantIdAndBorrowerId(UUID id, UUID tenantId, UUID borrowerId);
 
+    Optional<LoanApplication> findByTenantIdAndBorrowerIdAndMambuLoanId(UUID tenantId, UUID borrowerId, String mambuLoanId);
+
+    Optional<LoanApplication> findByTenantIdAndMambuLoanId(UUID tenantId, String mambuLoanId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select application
@@ -50,6 +54,20 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
             @Param("id") UUID id,
             @Param("tenantId") UUID tenantId,
             @Param("borrowerId") UUID borrowerId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select application
+            from LoanApplication application
+            where application.tenantId = :tenantId
+              and application.borrowerId = :borrowerId
+              and application.mambuLoanId = :mambuLoanId
+            """)
+    Optional<LoanApplication> findByTenantIdAndBorrowerIdAndMambuLoanIdForUpdate(
+            @Param("tenantId") UUID tenantId,
+            @Param("borrowerId") UUID borrowerId,
+            @Param("mambuLoanId") String mambuLoanId
     );
 
     Optional<LoanApplication> findByIdAndTenantIdAndStatus(UUID id, UUID tenantId, LoanApplicationStatus status);

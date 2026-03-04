@@ -24,6 +24,7 @@ import com.loanplatform.loan_platform.exception.DisbursementPreconditionFailedEx
 import com.loanplatform.loan_platform.exception.LoanApplicationNotFoundException;
 import com.loanplatform.loan_platform.exception.MambuIntegrationException;
 import com.loanplatform.loan_platform.exception.RepaymentSchedulePersistenceException;
+import com.loanplatform.loan_platform.exception.StripeTransferException;
 import com.loanplatform.loan_platform.exception.TenantIsolationViolationException;
 import com.loanplatform.loan_platform.mapper.DisbursementMapper;
 import com.loanplatform.loan_platform.adapter.outbound.stripe.StripeGatewayService;
@@ -78,7 +79,11 @@ public class DisbursementService implements DisbursementUseCase {
     @TenantAware
     @Transactional(
             propagation = Propagation.REQUIRED,
-            noRollbackFor = {MambuIntegrationException.class, RepaymentSchedulePersistenceException.class}
+            noRollbackFor = {
+                    MambuIntegrationException.class,
+                    RepaymentSchedulePersistenceException.class,
+                    StripeTransferException.class
+            }
     )
     public LoanDisbursementResponse disburse(UUID tenantId, UUID actorId, UUID applicationId, LoanDisbursementRequest request) {
         String requestId = UUID.randomUUID().toString();
@@ -118,13 +123,6 @@ public class DisbursementService implements DisbursementUseCase {
                     "actor:" + actorId, requestId, null);
 
             List<LoanInstallment> installments = repaymentScheduleService.fetchAndPersistSchedule(application);
-
-            LoanLifecycleState activeRepaymentState = loanStateMachinePort.transition(application.getLoanState(), LoanLifecycleEvent.ACTIVATE_REPAYMENT);
-            application.setLoanState(activeRepaymentState);
-            application.setStatus(LoanApplicationStatus.ACTIVE_REPAYMENT);
-            application.setDisbursementStatus(DisbursementStatus.COMPLETED);
-            application.setMambuDisburseSyncFailed(false);
-            application.setScheduleFetchFailed(false);
             application.setSchedulePersistedAt(Instant.now());
 
             String stripeTransferId = stripeGatewayService.createDisbursementTransfer(
@@ -133,9 +131,18 @@ public class DisbursementService implements DisbursementUseCase {
                     application.getNetDisbursedAmount(),
                     request.getStripeDestinationAccountId()
             );
-            if (stripeTransferId != null && !stripeTransferId.isBlank()) {
-                application.setStripeTransferId(stripeTransferId);
+            if (stripeTransferId == null || stripeTransferId.isBlank()) {
+                throw new StripeTransferException("Stripe transfer id is missing for application " + applicationId);
             }
+            application.setStripeTransferId(stripeTransferId);
+
+            LoanLifecycleState activeRepaymentState = loanStateMachinePort.transition(application.getLoanState(), LoanLifecycleEvent.ACTIVATE_REPAYMENT);
+            application.setLoanState(activeRepaymentState);
+            application.setStatus(LoanApplicationStatus.ACTIVE_REPAYMENT);
+            application.setDisbursementStatus(DisbursementStatus.COMPLETED);
+            application.setDisbursementFailureReason(null);
+            application.setMambuDisburseSyncFailed(false);
+            application.setScheduleFetchFailed(false);
             loanApplicationRepository.save(application);
 
             saveStateHistory(application, disbursedState, activeRepaymentState, LoanLifecycleEvent.ACTIVATE_REPAYMENT,
@@ -160,6 +167,11 @@ public class DisbursementService implements DisbursementUseCase {
             markScheduleFailure(application, ex.getMessage());
             kafkaEventPort.publish("loan.disbursement.failed", tenantId, applicationId,
                     "reason=schedule_persistence_failed");
+            throw ex;
+        } catch (StripeTransferException ex) {
+            rollbackAfterTransferFailure(application, ex.getMessage());
+            kafkaEventPort.publish("loan.disbursement.failed", tenantId, applicationId,
+                    "reason=transfer_failed");
             throw ex;
         } catch (Exception ex) {
             markDisbursementFailure(application, ex.getMessage());
@@ -189,6 +201,10 @@ public class DisbursementService implements DisbursementUseCase {
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
         if (!borrowerId.equals(application.getBorrowerId())) {
             throw new TenantIsolationViolationException("Borrower cannot access another borrower's loan schedule");
+        }
+        if (application.getStatus() != LoanApplicationStatus.ACTIVE_REPAYMENT
+                || application.getDisbursementStatus() != DisbursementStatus.COMPLETED) {
+            throw new IllegalStateException("Repayment schedule is available only after successful disbursement completion");
         }
         List<LoanInstallment> installments = loanInstallmentRepository
                 .findByTenantIdAndBorrowerIdAndApplicationIdOrderByInstallmentNumberAsc(tenantId, borrowerId, applicationId);
@@ -259,17 +275,23 @@ public class DisbursementService implements DisbursementUseCase {
         LoanApplication application = loanApplicationRepository.findByIdAndTenantIdForUpdate(applicationId, tenantId)
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
 
-        if (application.getMambuLoanId() != null && !application.getMambuLoanId().isBlank()) {
-            mambuPort.patchLoanState(application.getMambuLoanId(), "APPROVED", "Transfer failed rollback");
-        }
-
-        application.setDisbursementStatus(DisbursementStatus.FAILED);
-        application.setDisbursementFailureReason(reason);
-        application.setStatus(LoanApplicationStatus.APPROVED);
-        application.setLoanState(LoanLifecycleState.APPROVED);
-        loanApplicationRepository.save(application);
+        rollbackAfterTransferFailure(application, reason);
 
         kafkaEventPort.publish("loan.disbursement.failed", tenantId, applicationId,
+                "reason=transfer_failed,message=" + reason);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void handleTransferFailedByTransferId(String stripeTransferId, String reason) {
+        LoanApplication application = loanApplicationRepository.findByStripeTransferIdForUpdate(stripeTransferId)
+                .orElse(null);
+        if (application == null) {
+            log.warn("Ignoring transfer failed callback as no loan application mapped for transferId={}", stripeTransferId);
+            return;
+        }
+
+        rollbackAfterTransferFailure(application, reason);
+        kafkaEventPort.publish("loan.disbursement.failed", application.getTenantId(), application.getId(),
                 "reason=transfer_failed,message=" + reason);
     }
 
@@ -382,6 +404,31 @@ public class DisbursementService implements DisbursementUseCase {
         application.setDisbursementStatus(DisbursementStatus.FAILED);
         application.setMambuDisburseSyncFailed(true);
         application.setDisbursementFailureReason(reason);
+        loanApplicationRepository.save(application);
+    }
+
+    private void rollbackAfterTransferFailure(LoanApplication application, String reason) {
+        if (application.getMambuLoanId() != null
+                && !application.getMambuLoanId().isBlank()
+                && application.getStatus() != LoanApplicationStatus.APPROVED) {
+            mambuPort.patchLoanState(application.getMambuLoanId(), "APPROVED", "Transfer failed rollback");
+        }
+
+        loanInstallmentRepository.deleteByTenantIdAndApplicationId(application.getTenantId(), application.getId());
+
+        application.setDisbursementStatus(DisbursementStatus.FAILED);
+        application.setDisbursementFailureReason(reason);
+        application.setStatus(LoanApplicationStatus.APPROVED);
+        application.setLoanState(LoanLifecycleState.APPROVED);
+        application.setMambuDisbursementTxnId(null);
+        application.setStripeTransferId(null);
+        application.setNetDisbursedAmount(null);
+        application.setProcessingFeeCharged(null);
+        application.setDisbursedAt(null);
+        application.setFirstRepaymentDate(null);
+        application.setSchedulePersistedAt(null);
+        application.setScheduleFetchFailed(false);
+        application.setMambuDisburseSyncFailed(false);
         loanApplicationRepository.save(application);
     }
 

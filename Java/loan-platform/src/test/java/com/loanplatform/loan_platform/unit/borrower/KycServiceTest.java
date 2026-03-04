@@ -27,7 +27,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -122,5 +124,55 @@ class KycServiceTest {
         verify(kycDocumentRepository, times(2)).saveAll(captor.capture());
         List<KycDocument> firstBatch = captor.getAllValues().get(0);
         assertThat(firstBatch).allMatch(KycDocument::isArchived);
+    }
+
+    @Test
+    void submitKyc_duplicateDocumentNumberAcrossTypes_rejected() {
+        UUID tenantId = UUID.randomUUID();
+        UUID borrowerId = UUID.randomUUID();
+        Borrower borrower = Borrower.builder()
+                .id(borrowerId)
+                .tenantId(tenantId)
+                .status(BorrowerStatus.UNVERIFIED)
+                .build();
+
+        KycSubmissionRequest request = KycSubmissionRequest.builder()
+                .documents(List.of(
+                        KycDocumentInput.builder().documentType(KycDocumentType.PAN_CARD).documentNumber("ABCDE1234F").documentReference("s3://pan").build(),
+                        KycDocumentInput.builder().documentType(KycDocumentType.AADHAAR).documentNumber("ABCDE1234F").documentReference("s3://aadhaar").build()
+                ))
+                .build();
+
+        when(borrowerRepository.findByIdAndTenantId(borrowerId, tenantId)).thenReturn(Optional.of(borrower));
+
+        assertThatThrownBy(() -> kycService.submit(tenantId, borrowerId, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Duplicate documentNumber");
+
+        verify(kycDocumentRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void submitKyc_whenAlreadyVerified_rejected() {
+        UUID tenantId = UUID.randomUUID();
+        UUID borrowerId = UUID.randomUUID();
+        Borrower borrower = Borrower.builder()
+                .id(borrowerId)
+                .tenantId(tenantId)
+                .status(BorrowerStatus.KYC_VERIFIED)
+                .build();
+
+        KycSubmissionRequest request = KycSubmissionRequest.builder()
+                .documents(List.of(
+                        KycDocumentInput.builder().documentType(KycDocumentType.PAN_CARD).documentNumber("ABCDE1234F").documentReference("s3://pan").build(),
+                        KycDocumentInput.builder().documentType(KycDocumentType.AADHAAR).documentNumber("123412341234").documentReference("s3://aadhaar").build()
+                ))
+                .build();
+
+        when(borrowerRepository.findByIdAndTenantId(borrowerId, tenantId)).thenReturn(Optional.of(borrower));
+
+        assertThatThrownBy(() -> kycService.submit(tenantId, borrowerId, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already completed");
     }
 }

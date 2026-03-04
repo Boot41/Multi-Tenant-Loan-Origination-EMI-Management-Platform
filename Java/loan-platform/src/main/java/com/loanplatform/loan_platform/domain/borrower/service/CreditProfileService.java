@@ -9,6 +9,7 @@ import com.loanplatform.loan_platform.domain.borrower.repository.CreditProfileRe
 import com.loanplatform.loan_platform.dto.request.CreditProfileRequest;
 import com.loanplatform.loan_platform.dto.response.CreditProfileResponse;
 import com.loanplatform.loan_platform.exception.BorrowerNotFoundException;
+import com.loanplatform.loan_platform.exception.BorrowerConflictException;
 import com.loanplatform.loan_platform.exception.KycNotVerifiedException;
 import com.loanplatform.loan_platform.mapper.BorrowerMapper;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
@@ -37,6 +38,10 @@ public class CreditProfileService {
         Borrower borrower = borrowerRepository.findByIdAndTenantId(borrowerId, tenantId)
                 .orElseThrow(() -> new BorrowerNotFoundException("Borrower not found: " + borrowerId));
 
+        if (creditProfileRepository.findByBorrowerIdAndTenantId(borrowerId, tenantId).isPresent()) {
+            throw new BorrowerConflictException("Credit profile already configured for borrower");
+        }
+
         if (borrower.getStatus() != BorrowerStatus.KYC_VERIFIED) {
             throw new KycNotVerifiedException("Credit profile setup requires borrower status KYC_VERIFIED");
         }
@@ -47,12 +52,11 @@ public class CreditProfileService {
 
         EligibilityCategory eligibilityCategory = resolveEligibilityCategory(request.getCreditScore(), dtiRatio);
 
-        CreditProfile creditProfile = creditProfileRepository.findByBorrowerIdAndTenantId(borrowerId, tenantId)
-                .orElseGet(() -> CreditProfile.builder()
-                        .id(UUID.randomUUID())
-                        .tenantId(tenantId)
-                        .borrowerId(borrowerId)
-                        .build());
+        CreditProfile creditProfile = CreditProfile.builder()
+                .id(UUID.randomUUID())
+                .tenantId(tenantId)
+                .borrowerId(borrowerId)
+                .build();
 
         creditProfile.setCreditScore(request.getCreditScore());
         creditProfile.setCreditBureau(request.getCreditBureau().name());

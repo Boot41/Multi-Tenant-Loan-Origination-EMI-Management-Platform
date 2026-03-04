@@ -25,6 +25,9 @@ public class LoanStateMachineConfig {
         register(LoanLifecycleState.DISBURSED, LoanLifecycleEvent.ACTIVATE_REPAYMENT, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_COLLECTED, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_RETRY_EXHAUSTED, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.PREPAY_PARTIAL_CONFIRMED, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.FORECLOSURE_CONFIRMED, LoanLifecycleState.FORECLOSED);
+        register(LoanLifecycleState.FORECLOSED, LoanLifecycleEvent.GENERATE_NOC, LoanLifecycleState.FORECLOSED);
     }
 
     public LoanLifecycleState resolve(LoanLifecycleState fromState, LoanLifecycleEvent event) {

@@ -4,6 +4,7 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchCrea
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuEarlyRepaymentPreviewResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanAccountResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -117,6 +119,16 @@ public class MambuAdapter implements MambuPort {
     @Override
     public MambuRepaymentScheduleResponse getRepaymentSchedule(String loanId) {
         return mambuClient.getRepaymentSchedule(loanId);
+    }
+
+    @Override
+    public MambuEarlyRepaymentPreviewResponse previewEarlyRepayment(String loanId, BigDecimal amount, LocalDate paymentDate) {
+        return mambuClient.previewEarlyRepayment(loanId, amount, paymentDate == null ? null : paymentDate.toString());
+    }
+
+    @Override
+    public MambuLoanAccountResponse getLoanAccount(String loanId) {
+        return mambuClient.getLoanAccount(loanId);
     }
 
     @Override
