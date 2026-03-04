@@ -94,6 +94,24 @@ public class LoanApplication {
     @Column(name = "selected_offer_id")
     private UUID selectedOfferId;
 
+    @Column(name = "mambu_loan_id", length = 120)
+    private String mambuLoanId;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    @Column(name = "decision_at")
+    private Instant decisionAt;
+
+    @Column(name = "underwriter_id")
+    private UUID underwriterId;
+
+    @Column(name = "underwriter_remarks", length = 1000)
+    private String underwriterRemarks;
+
+    @Column(name = "mambu_sync_failed", nullable = false)
+    private boolean mambuSyncFailed;
+
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 

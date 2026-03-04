@@ -15,8 +15,12 @@ public class LoanStateMachineConfig {
 
     public LoanStateMachineConfig() {
         register(LoanLifecycleState.APPLICATION_DRAFT, LoanLifecycleEvent.SUBMIT, LoanLifecycleState.APPLICATION_SUBMITTED);
-        register(LoanLifecycleState.APPLICATION_SUBMITTED, LoanLifecycleEvent.SELECT_OFFER, LoanLifecycleState.OFFER_SELECTED);
+        register(LoanLifecycleState.APPLICATION_SUBMITTED, LoanLifecycleEvent.SELECT_OFFER, LoanLifecycleState.APPLICATION_SUBMITTED);
         register(LoanLifecycleState.APPLICATION_SUBMITTED, LoanLifecycleEvent.EXPIRE_OFFERS, LoanLifecycleState.OFFER_EXPIRED);
+        register(LoanLifecycleState.APPLICATION_SUBMITTED, LoanLifecycleEvent.START_UNDER_VERIFICATION, LoanLifecycleState.UNDER_VERIFICATION);
+        register(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.START_UNDER_VERIFICATION, LoanLifecycleState.UNDER_VERIFICATION);
+        register(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.APPROVE, LoanLifecycleState.APPROVED);
+        register(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.REJECT, LoanLifecycleState.REJECTED);
     }
 
     public LoanLifecycleState resolve(LoanLifecycleState fromState, LoanLifecycleEvent event) {

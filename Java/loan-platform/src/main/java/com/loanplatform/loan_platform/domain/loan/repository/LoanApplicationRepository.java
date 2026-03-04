@@ -16,7 +16,13 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
 
     Optional<LoanApplication> findByIdAndTenantIdAndBorrowerId(UUID id, UUID tenantId, UUID borrowerId);
 
+    Optional<LoanApplication> findByIdAndTenantIdAndStatus(UUID id, UUID tenantId, LoanApplicationStatus status);
+
     boolean existsByTenantIdAndBorrowerIdAndStatusIn(UUID tenantId, UUID borrowerId, Collection<LoanApplicationStatus> statuses);
 
     List<LoanApplication> findByStatusAndOffersExpiresAtBefore(LoanApplicationStatus status, Instant now);
+
+    List<LoanApplication> findByTenantIdAndStatusOrderBySubmittedAtAsc(UUID tenantId, LoanApplicationStatus status);
+
+    List<LoanApplication> findByMambuSyncFailedTrueAndStatus(LoanApplicationStatus status);
 }
