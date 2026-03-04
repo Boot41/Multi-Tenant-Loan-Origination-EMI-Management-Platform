@@ -54,4 +54,31 @@ class LoanStateMachineServiceTest {
         LoanLifecycleState next = loanStateMachineService.transition(LoanLifecycleState.UNDER_VERIFICATION, LoanLifecycleEvent.REJECT);
         assertThat(next).isEqualTo(LoanLifecycleState.REJECTED);
     }
+
+    @Test
+    void transition_flagNonPerformingFromActiveRepayment_movesToNonPerforming() {
+        LoanLifecycleState next = loanStateMachineService.transition(
+                LoanLifecycleState.ACTIVE_REPAYMENT,
+                LoanLifecycleEvent.FLAG_NON_PERFORMING
+        );
+        assertThat(next).isEqualTo(LoanLifecycleState.NON_PERFORMING);
+    }
+
+    @Test
+    void transition_escalateToLegalFromNonPerforming_movesToLegalEscalation() {
+        LoanLifecycleState next = loanStateMachineService.transition(
+                LoanLifecycleState.NON_PERFORMING,
+                LoanLifecycleEvent.ESCALATE_TO_LEGAL
+        );
+        assertThat(next).isEqualTo(LoanLifecycleState.LEGAL_ESCALATION);
+    }
+
+    @Test
+    void transition_clearNpaOverrideFromLegalEscalation_movesToActiveRepayment() {
+        LoanLifecycleState next = loanStateMachineService.transition(
+                LoanLifecycleState.LEGAL_ESCALATION,
+                LoanLifecycleEvent.CLEAR_NPA_OVERRIDE
+        );
+        assertThat(next).isEqualTo(LoanLifecycleState.ACTIVE_REPAYMENT);
+    }
 }
