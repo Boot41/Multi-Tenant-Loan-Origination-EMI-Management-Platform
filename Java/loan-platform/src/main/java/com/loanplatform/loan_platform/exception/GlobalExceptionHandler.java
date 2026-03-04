@@ -1,0 +1,132 @@
+package com.loanplatform.loan_platform.exception;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(TenantNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleTenantNotFound(TenantNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(BorrowerNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleBorrowerNotFound(BorrowerNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "BORROWER_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(LoanApplicationNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleLoanApplicationNotFound(LoanApplicationNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "LOAN_APPLICATION_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(KycDocumentNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleKycNotFound(KycDocumentNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "KYC_DOCUMENT_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicatePanException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicatePan(DuplicatePanException ex) {
+        return build(HttpStatus.CONFLICT, "DUPLICATE_PAN", ex.getMessage());
+    }
+
+    @ExceptionHandler({BorrowerConflictException.class, TenantConflictException.class})
+    public ResponseEntity<Map<String, Object>> handleConflict(RuntimeException ex) {
+        return build(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateActiveLoanException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateActiveLoan(DuplicateActiveLoanException ex) {
+        return build(HttpStatus.CONFLICT, "DUPLICATE_ACTIVE_LOAN", ex.getMessage());
+    }
+
+    @ExceptionHandler(KycNotVerifiedException.class)
+    public ResponseEntity<Map<String, Object>> handleKycNotVerified(KycNotVerifiedException ex) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, "KYC_NOT_VERIFIED", ex.getMessage());
+    }
+
+    @ExceptionHandler(LoanEligibilityFailedException.class)
+    public ResponseEntity<Map<String, Object>> handleLoanEligibilityFailed(LoanEligibilityFailedException ex) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, "LOAN_ELIGIBILITY_FAILED", ex.getMessage());
+    }
+
+    @ExceptionHandler(LoanOfferExpiredException.class)
+    public ResponseEntity<Map<String, Object>> handleLoanOfferExpired(LoanOfferExpiredException ex) {
+        return build(HttpStatus.CONFLICT, "LOAN_OFFER_EXPIRED", ex.getMessage());
+    }
+
+    @ExceptionHandler(TenantIsolationViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleTenantIsolation(TenantIsolationViolationException ex) {
+        return build(HttpStatus.FORBIDDEN, "TENANT_ISOLATION_VIOLATION", ex.getMessage());
+    }
+
+    @ExceptionHandler(MambuIntegrationException.class)
+    public ResponseEntity<Map<String, Object>> handleMambu(MambuIntegrationException ex) {
+        return build(HttpStatus.BAD_GATEWAY, "MAMBU_INTEGRATION_ERROR", ex.getMessage());
+    }
+
+    @ExceptionHandler(MambuSimulationException.class)
+    public ResponseEntity<Map<String, Object>> handleMambuSimulation(MambuSimulationException ex) {
+        return build(HttpStatus.BAD_GATEWAY, "MAMBU_SIMULATION_ERROR", ex.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getAllErrors().stream()
+                .map(error -> {
+                    if (error instanceof FieldError fieldError) {
+                        return fieldError.getField() + ": " + fieldError.getDefaultMessage();
+                    }
+                    return error.getDefaultMessage();
+                })
+                .collect(Collectors.joining(", "));
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
+        return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        return build(HttpStatus.CONFLICT, "DATA_INTEGRITY_VIOLATION", "Duplicate or invalid data");
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Map<String, Object>> handleAuthentication(AuthenticationException ex) {
+        return build(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        return build(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Access is denied");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", ex.getMessage());
+    }
+
+    private ResponseEntity<Map<String, Object>> build(HttpStatus status, String code, String message) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", Instant.now());
+        body.put("errorCode", code);
+        body.put("message", message);
+        body.put("status", status.value());
+        return ResponseEntity.status(status).body(body);
+    }
+}
