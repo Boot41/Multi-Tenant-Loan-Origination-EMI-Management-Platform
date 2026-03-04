@@ -24,12 +24,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class KycService {
+
+    private static final Pattern PAN_PATTERN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]$");
+    private static final Pattern AADHAAR_PATTERN = Pattern.compile("^[0-9]{12}$");
 
     private final BorrowerRepository borrowerRepository;
     private final KycDocumentRepository kycDocumentRepository;
@@ -42,6 +49,7 @@ public class KycService {
         Borrower borrower = borrowerRepository.findByIdAndTenantId(borrowerId, tenantId)
                 .orElseThrow(() -> new BorrowerNotFoundException("Borrower not found: " + borrowerId));
 
+        validateSubmissionState(borrower.getStatus());
         validateRequiredDocumentSet(request.getDocuments());
 
         if (borrower.getStatus() == BorrowerStatus.KYC_REJECTED) {
@@ -77,6 +85,12 @@ public class KycService {
         if (!adminTenantId.equals(borrower.getTenantId()) || !adminTenantId.equals(kycDocument.getTenantId())) {
             throw new TenantIsolationViolationException("Tenant isolation violation for KYC verification");
         }
+        if (kycDocument.isArchived()) {
+            throw new IllegalArgumentException("Archived KYC document cannot be verified");
+        }
+        if (kycDocument.getStatus() != KycStatus.PENDING) {
+            throw new IllegalArgumentException("KYC document is not in PENDING state");
+        }
 
         if (request.getDecision() == KycVerificationDecision.VERIFIED) {
             kycDocument.setStatus(KycStatus.VERIFIED);
@@ -107,7 +121,7 @@ public class KycService {
                     .findFirst()
                     .orElse("KYC rejected");
             borrowerNotificationPort.onKycRejected(borrower.getId(), borrower.getTenantId(), reason);
-        } else if (allVerified) {
+        } else if (allVerified && borrower.getStatus() != BorrowerStatus.CREDIT_PROFILE_COMPLETE) {
             borrower.setStatus(BorrowerStatus.KYC_VERIFIED);
             borrowerRepository.save(borrower);
             borrowerNotificationPort.onKycVerified(borrower.getId(), borrower.getTenantId());
@@ -126,12 +140,13 @@ public class KycService {
     }
 
     private KycDocument buildKycDocument(UUID tenantId, UUID borrowerId, KycDocumentInput input) {
+        String normalizedNumber = normalizeDocumentNumber(input.getDocumentType(), input.getDocumentNumber());
         return KycDocument.builder()
                 .id(UUID.randomUUID())
                 .tenantId(tenantId)
                 .borrowerId(borrowerId)
                 .documentType(input.getDocumentType())
-                .documentNumber(input.getDocumentNumber())
+                .documentNumber(normalizedNumber)
                 .documentReference(input.getDocumentReference())
                 .status(KycStatus.PENDING)
                 .archived(false)
@@ -139,15 +154,64 @@ public class KycService {
     }
 
     private void validateRequiredDocumentSet(List<KycDocumentInput> documents) {
+        if (documents == null || documents.isEmpty()) {
+            throw new IllegalArgumentException("At least one KYC document is required");
+        }
+
+        Set<KycDocumentType> seenTypes = new HashSet<>();
+        Set<String> seenDocumentNumbers = new HashSet<>();
+
         boolean hasPan = documents.stream().anyMatch(document -> document.getDocumentType() == KycDocumentType.PAN_CARD);
         boolean hasAadhaar = documents.stream().anyMatch(document -> document.getDocumentType() == KycDocumentType.AADHAAR);
         boolean hasAddressProof = documents.stream().anyMatch(document -> document.getDocumentType() == KycDocumentType.ADDRESS_PROOF);
+
+        for (KycDocumentInput document : documents) {
+            if (!seenTypes.add(document.getDocumentType())) {
+                throw new IllegalArgumentException("Duplicate documentType in KYC submission: " + document.getDocumentType());
+            }
+
+            String normalizedNumber = normalizeDocumentNumber(document.getDocumentType(), document.getDocumentNumber());
+            if (!seenDocumentNumbers.add(normalizedNumber)) {
+                throw new IllegalArgumentException("Duplicate documentNumber in KYC submission is not allowed");
+            }
+
+            validateDocumentNumberByType(document.getDocumentType(), normalizedNumber);
+        }
 
         if (!hasPan) {
             throw new IllegalArgumentException("PAN_CARD document is mandatory");
         }
         if (!hasAadhaar && !hasAddressProof) {
             throw new IllegalArgumentException("At least one of AADHAAR or ADDRESS_PROOF is mandatory");
+        }
+    }
+
+    private void validateSubmissionState(BorrowerStatus status) {
+        if (status == BorrowerStatus.KYC_SUBMITTED) {
+            throw new IllegalArgumentException("KYC is already submitted and pending verification");
+        }
+        if (status == BorrowerStatus.KYC_VERIFIED || status == BorrowerStatus.CREDIT_PROFILE_COMPLETE) {
+            throw new IllegalArgumentException("KYC is already completed for borrower");
+        }
+    }
+
+    private String normalizeDocumentNumber(KycDocumentType documentType, String documentNumber) {
+        if (documentNumber == null) {
+            return null;
+        }
+        String normalized = documentNumber.trim();
+        if (documentType == KycDocumentType.PAN_CARD) {
+            return normalized.toUpperCase(Locale.ROOT);
+        }
+        return normalized;
+    }
+
+    private void validateDocumentNumberByType(KycDocumentType documentType, String normalizedNumber) {
+        if (documentType == KycDocumentType.PAN_CARD && !PAN_PATTERN.matcher(normalizedNumber).matches()) {
+            throw new IllegalArgumentException("PAN_CARD documentNumber must match standard PAN format");
+        }
+        if (documentType == KycDocumentType.AADHAAR && !AADHAAR_PATTERN.matcher(normalizedNumber).matches()) {
+            throw new IllegalArgumentException("AADHAAR documentNumber must be 12 digits");
         }
     }
 }

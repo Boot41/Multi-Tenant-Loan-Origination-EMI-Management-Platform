@@ -10,6 +10,7 @@ import com.loanplatform.loan_platform.domain.borrower.service.CreditProfileServi
 import com.loanplatform.loan_platform.domain.borrower.service.MambuSyncService;
 import com.loanplatform.loan_platform.dto.request.CreditProfileRequest;
 import com.loanplatform.loan_platform.dto.response.CreditProfileResponse;
+import com.loanplatform.loan_platform.exception.BorrowerConflictException;
 import com.loanplatform.loan_platform.exception.KycNotVerifiedException;
 import com.loanplatform.loan_platform.mapper.BorrowerMapper;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,21 @@ class CreditProfileServiceTest {
 
         assertThatThrownBy(() -> creditProfileService.setup(tenantId, borrowerId, request(720, BigDecimal.valueOf(100000), BigDecimal.valueOf(10000))))
                 .isInstanceOf(KycNotVerifiedException.class);
+    }
+
+    @Test
+    void setup_whenCreditProfileAlreadyExists_throwsConflict() {
+        UUID tenantId = UUID.randomUUID();
+        UUID borrowerId = UUID.randomUUID();
+        Borrower borrower = Borrower.builder().id(borrowerId).tenantId(tenantId).status(BorrowerStatus.KYC_VERIFIED).build();
+
+        when(borrowerRepository.findByIdAndTenantId(borrowerId, tenantId)).thenReturn(Optional.of(borrower));
+        when(creditProfileRepository.findByBorrowerIdAndTenantId(borrowerId, tenantId))
+                .thenReturn(Optional.of(CreditProfile.builder().id(UUID.randomUUID()).borrowerId(borrowerId).tenantId(tenantId).build()));
+
+        assertThatThrownBy(() -> creditProfileService.setup(tenantId, borrowerId, request(740, BigDecimal.valueOf(100000), BigDecimal.valueOf(10000))))
+                .isInstanceOf(BorrowerConflictException.class)
+                .hasMessageContaining("already configured");
     }
 
     @Test

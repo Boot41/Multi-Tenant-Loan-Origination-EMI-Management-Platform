@@ -44,10 +44,14 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 
@@ -72,6 +76,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class Flow5DisbursementIntegrationTest {
 
+    private static final String STRIPE_WEBHOOK_SECRET = "whsec_flow5_test_secret";
+
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
     private static final WireMockServer WIREMOCK = new WireMockServer(0);
@@ -93,6 +99,7 @@ class Flow5DisbursementIntegrationTest {
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         registry.add("mambu.base-url", WIREMOCK::baseUrl);
+        registry.add("app.stripe.webhook-secret", () -> STRIPE_WEBHOOK_SECRET);
         registry.add("app.notification.email.enabled", () -> "false");
         registry.add("app.notification.sms.enabled", () -> "false");
     }
@@ -301,22 +308,26 @@ class Flow5DisbursementIntegrationTest {
 
         stubMambuPatchSuccess(application.getMambuLoanId());
 
+        String webhookPayload = """
+                {
+                  "type": "transfer.failed",
+                  "data": {
+                    "object": {
+                      "id": "tr_flow5_001",
+                      "metadata": {
+                        "tenantId": "%s",
+                        "applicationId": "%s"
+                      },
+                      "failure_message": "Transfer failed due to insufficient funds"
+                    }
+                  }
+                }
+                """.formatted(tenantId, application.getId());
+
         mockMvc.perform(post("/api/v1/webhooks/stripe")
+                        .header("Stripe-Signature", stripeSignatureHeader(webhookPayload))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "type": "transfer.failed",
-                                  "data": {
-                                    "object": {
-                                      "metadata": {
-                                        "tenantId": "%s",
-                                        "applicationId": "%s"
-                                      },
-                                      "failure_message": "Transfer failed due to insufficient funds"
-                                    }
-                                  }
-                                }
-                                """.formatted(tenantId, application.getId())))
+                        .content(webhookPayload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.received").value(true));
 
@@ -324,6 +335,7 @@ class Flow5DisbursementIntegrationTest {
         assertThat(rolledBack.getStatus()).isEqualTo(LoanApplicationStatus.APPROVED);
         assertThat(rolledBack.getLoanState()).isEqualTo(LoanLifecycleState.APPROVED);
         assertThat(rolledBack.getDisbursementStatus()).isEqualTo(DisbursementStatus.FAILED);
+        assertThat(loanInstallmentRepository.countByTenantIdAndApplicationId(tenantId, application.getId())).isZero();
 
         WIREMOCK.verify(1, com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor(urlEqualTo("/api/v2/loans/" + application.getMambuLoanId()))
                 .withRequestBody(matchingJsonPath("$.loanState", equalTo("APPROVED"))));
@@ -567,5 +579,19 @@ class Flow5DisbursementIntegrationTest {
                                   "accountState": "APPROVED"
                                 }
                                 """.formatted(loanId))));
+    }
+
+    private String stripeSignatureHeader(String payload) throws Exception {
+        long timestamp = Instant.now().getEpochSecond();
+        String signedPayload = timestamp + "." + payload;
+
+        Mac hmac = Mac.getInstance("HmacSHA256");
+        SecretKeySpec secretKeySpec = new SecretKeySpec(
+                STRIPE_WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8),
+                "HmacSHA256"
+        );
+        hmac.init(secretKeySpec);
+        String signature = HexFormat.of().formatHex(hmac.doFinal(signedPayload.getBytes(StandardCharsets.UTF_8)));
+        return "t=" + timestamp + ",v1=" + signature;
     }
 }
