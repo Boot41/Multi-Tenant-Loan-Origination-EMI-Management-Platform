@@ -137,6 +137,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "TENANT_ISOLATION_VIOLATION", ex.getMessage());
     }
 
+    @ExceptionHandler(NpaOverrideNotAllowedException.class)
+    public ResponseEntity<Map<String, Object>> handleNpaOverrideNotAllowed(NpaOverrideNotAllowedException ex) {
+        return build(HttpStatus.CONFLICT, "NPA_OVERRIDE_NOT_ALLOWED", ex.getMessage());
+    }
+
     @ExceptionHandler(MambuIntegrationException.class)
     public ResponseEntity<Map<String, Object>> handleMambu(MambuIntegrationException ex) {
         return build(HttpStatus.BAD_GATEWAY, "MAMBU_INTEGRATION_ERROR", ex.getMessage());

@@ -38,6 +38,8 @@ public interface LoanInstallmentRepository extends JpaRepository<LoanInstallment
 
     List<LoanInstallment> findByDueDateAndStatusIn(LocalDate dueDate, Collection<LoanInstallmentStatus> statuses);
 
+    List<LoanInstallment> findByStatusInAndDueDateLessThanEqual(Collection<LoanInstallmentStatus> statuses, LocalDate dueDate);
+
     List<LoanInstallment> findByTenantIdAndStatusAndDueDateLessThanEqual(UUID tenantId,
                                                                           LoanInstallmentStatus status,
                                                                           LocalDate dueDate);

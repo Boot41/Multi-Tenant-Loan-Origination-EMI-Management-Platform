@@ -25,6 +25,10 @@ public class LoanStateMachineConfig {
         register(LoanLifecycleState.DISBURSED, LoanLifecycleEvent.ACTIVATE_REPAYMENT, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_COLLECTED, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.EMI_RETRY_EXHAUSTED, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.FLAG_NON_PERFORMING, LoanLifecycleState.NON_PERFORMING);
+        register(LoanLifecycleState.NON_PERFORMING, LoanLifecycleEvent.ESCALATE_TO_LEGAL, LoanLifecycleState.LEGAL_ESCALATION);
+        register(LoanLifecycleState.NON_PERFORMING, LoanLifecycleEvent.CLEAR_NPA_OVERRIDE, LoanLifecycleState.ACTIVE_REPAYMENT);
+        register(LoanLifecycleState.LEGAL_ESCALATION, LoanLifecycleEvent.CLEAR_NPA_OVERRIDE, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.PREPAY_PARTIAL_CONFIRMED, LoanLifecycleState.ACTIVE_REPAYMENT);
         register(LoanLifecycleState.ACTIVE_REPAYMENT, LoanLifecycleEvent.FORECLOSURE_CONFIRMED, LoanLifecycleState.FORECLOSED);
         register(LoanLifecycleState.FORECLOSED, LoanLifecycleEvent.GENERATE_NOC, LoanLifecycleState.FORECLOSED);
