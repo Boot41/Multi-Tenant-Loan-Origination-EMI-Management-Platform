@@ -8,5 +8,7 @@ public enum LoanLifecycleEvent {
     APPROVE,
     DISBURSE,
     ACTIVATE_REPAYMENT,
+    EMI_COLLECTED,
+    EMI_RETRY_EXHAUSTED,
     REJECT
 }
