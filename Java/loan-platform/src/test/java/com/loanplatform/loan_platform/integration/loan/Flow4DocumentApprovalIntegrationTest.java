@@ -278,6 +278,18 @@ class Flow4DocumentApprovalIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/v1/loans/{applicationId}/documents", applicationId)
+                        .header("Authorization", "Bearer " + borrowerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "documentType": "###",
+                                  "documentReference": "s3://loan-docs/appA/invalid-type.pdf"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
     @Test

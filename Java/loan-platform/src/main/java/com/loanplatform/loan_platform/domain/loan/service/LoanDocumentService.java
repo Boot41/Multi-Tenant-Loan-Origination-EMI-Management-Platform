@@ -88,7 +88,7 @@ public class LoanDocumentService {
         log.debug("Loan document upload entry tenantId={} borrowerId={} applicationId={} documentType={} requestId={}",
                 tenantId, borrowerId, applicationId, request.getDocumentType(), requestId);
 
-        LoanApplication application = loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId)
+        LoanApplication application = loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId)
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
 
         if (application.getSelectedOfferId() == null) {
@@ -98,7 +98,7 @@ public class LoanDocumentService {
             throw new IllegalStateException("Documents cannot be uploaded after final underwriting decision");
         }
 
-        String normalizedType = normalizeDocumentType(request.getDocumentType());
+        String normalizedType = normalizeAndValidateIncomingDocumentType(request.getDocumentType());
         String normalizedReference = request.getDocumentReference().trim();
         List<LoanDocument> existingDocuments = loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId);
         boolean duplicateReference = existingDocuments.stream()
@@ -118,13 +118,7 @@ public class LoanDocumentService {
                 .status(LoanDocumentStatus.UPLOADED)
                 .build());
 
-        transitionToUnderVerificationIfRequired(
-                application,
-                existingDocuments,
-                normalizedType,
-                requestId,
-                "borrower:" + borrowerId
-        );
+        transitionToUnderVerificationIfRequired(application, requestId, "borrower:" + borrowerId);
 
         kafkaEventPort.publish(
                 "loan.documents.uploaded",
@@ -189,15 +183,17 @@ public class LoanDocumentService {
 
     private void transitionToUnderVerificationIfRequired(
             LoanApplication application,
-            List<LoanDocument> existingDocuments,
-            String newlyUploadedDocumentType,
             String requestId,
             String changedBy
     ) {
         if (application.getStatus() == LoanApplicationStatus.UNDER_VERIFICATION) {
             return;
         }
-        if (!hasAllRequiredDocuments(application, existingDocuments, newlyUploadedDocumentType)) {
+        List<LoanDocument> currentDocuments = loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(
+                application.getTenantId(),
+                application.getId()
+        );
+        if (!hasAllRequiredDocuments(application, currentDocuments)) {
             return;
         }
 
@@ -229,13 +225,11 @@ public class LoanDocumentService {
 
     private boolean hasAllRequiredDocuments(
             LoanApplication application,
-            List<LoanDocument> existingDocuments,
-            String newlyUploadedDocumentType
+            List<LoanDocument> existingDocuments
     ) {
         Set<String> uploadedDocumentTypes = existingDocuments.stream()
                 .map(doc -> normalizeDocumentType(doc.getDocumentType()))
                 .collect(Collectors.toCollection(HashSet::new));
-        uploadedDocumentTypes.add(newlyUploadedDocumentType);
         return uploadedDocumentTypes.containsAll(requiredDocumentTypes(application));
     }
 
@@ -266,5 +260,13 @@ public class LoanDocumentService {
                 .replaceAll("_+$", "")
                 .replaceAll("_{2,}", "_");
         return DOCUMENT_TYPE_ALIASES.getOrDefault(normalized, normalized);
+    }
+
+    private String normalizeAndValidateIncomingDocumentType(String documentType) {
+        String normalizedType = normalizeDocumentType(documentType);
+        if (normalizedType.isBlank()) {
+            throw new IllegalArgumentException("Invalid documentType. Provide a supported document category");
+        }
+        return normalizedType;
     }
 }

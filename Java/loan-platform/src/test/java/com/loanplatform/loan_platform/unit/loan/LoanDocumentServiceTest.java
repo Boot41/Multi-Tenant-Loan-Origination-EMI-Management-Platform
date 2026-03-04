@@ -97,7 +97,7 @@ class LoanDocumentServiceTest {
                 .status(LoanDocumentStatus.UPLOADED)
                 .build();
 
-        when(loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId))
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
                 .thenReturn(Optional.of(application));
         when(loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId))
                 .thenReturn(List.of());
@@ -171,10 +171,10 @@ class LoanDocumentServiceTest {
                 .status(LoanDocumentStatus.UPLOADED)
                 .build();
 
-        when(loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId))
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
                 .thenReturn(Optional.of(application));
         when(loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId))
-                .thenReturn(List.of(bankDetails));
+                .thenReturn(List.of(bankDetails), List.of(bankDetails, persisted));
         when(loanDocumentRepository.save(any(LoanDocument.class))).thenReturn(persisted);
         when(loanStateMachinePort.transition(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.START_UNDER_VERIFICATION))
                 .thenReturn(LoanLifecycleState.UNDER_VERIFICATION);
@@ -236,10 +236,10 @@ class LoanDocumentServiceTest {
                 .status(LoanDocumentStatus.UPLOADED)
                 .build();
 
-        when(loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId))
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
                 .thenReturn(Optional.of(application));
         when(loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId))
-                .thenReturn(List.of(bankDetails, incomeProof));
+                .thenReturn(List.of(bankDetails, incomeProof), List.of(bankDetails, incomeProof, persisted));
         when(loanDocumentRepository.save(any(LoanDocument.class))).thenReturn(persisted);
         when(loanStateMachinePort.transition(LoanLifecycleState.OFFER_SELECTED, LoanLifecycleEvent.START_UNDER_VERIFICATION))
                 .thenReturn(LoanLifecycleState.UNDER_VERIFICATION);
@@ -291,7 +291,7 @@ class LoanDocumentServiceTest {
                 .status(LoanDocumentStatus.UPLOADED)
                 .build();
 
-        when(loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId))
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
                 .thenReturn(Optional.of(application));
         when(loanDocumentRepository.findByTenantIdAndApplicationIdOrderByDocumentTypeAsc(tenantId, applicationId))
                 .thenReturn(List.of(existing));
@@ -324,12 +324,43 @@ class LoanDocumentServiceTest {
                 .documentReference("s3://docs/app/income.pdf")
                 .build();
 
-        when(loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId))
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
                 .thenReturn(Optional.of(application));
 
         assertThatThrownBy(() -> loanDocumentService.uploadDocument(tenantId, borrowerId, applicationId, request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Selected offer is required");
+
+        verify(loanDocumentRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadDocument_invalidNormalizedType_throwsValidationError() {
+        UUID tenantId = UUID.randomUUID();
+        UUID borrowerId = UUID.randomUUID();
+        UUID applicationId = UUID.randomUUID();
+
+        LoanApplication application = LoanApplication.builder()
+                .id(applicationId)
+                .tenantId(tenantId)
+                .borrowerId(borrowerId)
+                .selectedOfferId(UUID.randomUUID())
+                .requestedAmount(BigDecimal.valueOf(100000))
+                .status(LoanApplicationStatus.OFFER_SELECTED)
+                .loanState(LoanLifecycleState.OFFER_SELECTED)
+                .build();
+
+        LoanDocumentUploadRequest request = LoanDocumentUploadRequest.builder()
+                .documentType("###")
+                .documentReference("s3://docs/app/bank.pdf")
+                .build();
+
+        when(loanApplicationRepository.findForUpdate(applicationId, tenantId, borrowerId))
+                .thenReturn(Optional.of(application));
+
+        assertThatThrownBy(() -> loanDocumentService.uploadDocument(tenantId, borrowerId, applicationId, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Invalid documentType");
 
         verify(loanDocumentRepository, never()).save(any());
     }
