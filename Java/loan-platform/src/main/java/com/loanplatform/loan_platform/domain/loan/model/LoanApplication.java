@@ -146,6 +146,18 @@ public class LoanApplication {
     @Column(name = "schedule_persisted_at")
     private Instant schedulePersistedAt;
 
+    @Column(name = "last_prepayment_at")
+    private Instant lastPrepaymentAt;
+
+    @Column(name = "foreclosed_at")
+    private Instant foreclosedAt;
+
+    @Column(name = "foreclosure_amount", precision = 19, scale = 2)
+    private BigDecimal foreclosureAmount;
+
+    @Column(name = "closure_reason", length = 100)
+    private String closureReason;
+
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 

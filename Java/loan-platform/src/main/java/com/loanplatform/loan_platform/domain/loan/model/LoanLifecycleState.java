@@ -9,5 +9,6 @@ public enum LoanLifecycleState {
     APPROVED,
     DISBURSED,
     ACTIVE_REPAYMENT,
+    FORECLOSED,
     REJECTED
 }
