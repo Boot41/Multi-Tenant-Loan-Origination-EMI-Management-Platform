@@ -68,6 +68,21 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "LOAN_OFFER_EXPIRED", ex.getMessage());
     }
 
+    @ExceptionHandler(PrepaymentQuoteExpiredException.class)
+    public ResponseEntity<Map<String, Object>> handlePrepaymentQuoteExpired(PrepaymentQuoteExpiredException ex) {
+        return build(HttpStatus.CONFLICT, "PREPAYMENT_QUOTE_EXPIRED", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidPrepaymentOptionException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidPrepaymentOption(InvalidPrepaymentOptionException ex) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_PREPAYMENT_OPTION", ex.getMessage());
+    }
+
+    @ExceptionHandler(ForeclosureCalculationException.class)
+    public ResponseEntity<Map<String, Object>> handleForeclosureCalculation(ForeclosureCalculationException ex) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, "FORECLOSURE_CALCULATION_FAILED", ex.getMessage());
+    }
+
     @ExceptionHandler(UnderwriterDecisionConflictException.class)
     public ResponseEntity<Map<String, Object>> handleUnderwriterConflict(UnderwriterDecisionConflictException ex) {
         return build(HttpStatus.CONFLICT, "UNDERWRITER_DECISION_CONFLICT", ex.getMessage());

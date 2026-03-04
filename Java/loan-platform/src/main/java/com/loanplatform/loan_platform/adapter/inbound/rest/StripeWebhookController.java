@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.loanplatform.loan_platform.domain.loan.service.DisbursementService;
 import com.loanplatform.loan_platform.domain.loan.service.EmiWebhookProcessingService;
+import com.loanplatform.loan_platform.domain.loan.service.PrepaymentWebhookService;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
 import com.stripe.net.Webhook;
@@ -29,6 +30,7 @@ public class StripeWebhookController {
 
     private final DisbursementService disbursementService;
     private final EmiWebhookProcessingService emiWebhookProcessingService;
+    private final PrepaymentWebhookService prepaymentWebhookService;
     private final ObjectMapper objectMapper;
 
     @Value("${app.stripe.webhook-secret:}")
@@ -65,11 +67,17 @@ public class StripeWebhookController {
                 || "payment_intent.payment_failed".equals(eventType)
                 || "payment_intent.requires_action".equals(eventType)
                 || "payment_intent.canceled".equals(eventType)) {
+            JsonNode metadata = root.path("data").path("object").path("metadata");
+            String prepaymentRequestId = metadata.path("prepaymentRequestId").asText(null);
             CompletableFuture.runAsync(() -> {
                 try {
-                    emiWebhookProcessingService.processEvent(eventType, root);
+                    if (prepaymentRequestId != null && !prepaymentRequestId.isBlank()) {
+                        prepaymentWebhookService.processEvent(eventType, root);
+                    } else {
+                        emiWebhookProcessingService.processEvent(eventType, root);
+                    }
                 } catch (Exception ex) {
-                    log.error("Flow6 Stripe webhook async processing failed eventType={}", eventType, ex);
+                    log.error("Stripe webhook async processing failed eventType={}", eventType, ex);
                 }
             });
             return ResponseEntity.ok(java.util.Map.of("received", true));

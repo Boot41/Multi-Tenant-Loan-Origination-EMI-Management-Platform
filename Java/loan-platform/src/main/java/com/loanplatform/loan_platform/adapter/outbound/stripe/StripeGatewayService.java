@@ -33,8 +33,21 @@ public class StripeGatewayService {
     private String stripeCurrency;
 
     public StripePaymentIntentResult createEmiPaymentIntent(UUID tenantId, UUID installmentId, StripePaymentIntentCommand command) {
+        return createPaymentIntentInternal(tenantId, installmentId, command, "installment");
+    }
+
+    public StripePaymentIntentResult createPrepaymentPaymentIntent(UUID tenantId, UUID prepaymentRequestId, StripePaymentIntentCommand command) {
+        return createPaymentIntentInternal(tenantId, prepaymentRequestId, command, "prepaymentRequest");
+    }
+
+    private StripePaymentIntentResult createPaymentIntentInternal(
+            UUID tenantId,
+            UUID entityId,
+            StripePaymentIntentCommand command,
+            String entityType
+    ) {
         if (!stripeEnabled) {
-            throw new StripeTransferException("Stripe EMI collection is disabled by configuration");
+            throw new StripeTransferException("Stripe payment intent creation is disabled by configuration");
         }
         if (stripeApiKey == null || stripeApiKey.isBlank()) {
             throw new StripeTransferException("Stripe API key is missing for EMI collection");
@@ -92,8 +105,8 @@ public class StripeGatewayService {
                     .clientSecret(paymentIntent.getClientSecret())
                     .build();
         } catch (StripeException ex) {
-            log.error("Stripe PaymentIntent creation failed tenantId={} installmentId={}", tenantId, installmentId, ex);
-            throw new StripeTransferException("Stripe PaymentIntent creation failed for installment " + installmentId, ex);
+            log.error("Stripe PaymentIntent creation failed tenantId={} {}Id={}", tenantId, entityType, entityId, ex);
+            throw new StripeTransferException("Stripe PaymentIntent creation failed for " + entityType + " " + entityId, ex);
         }
     }
 
