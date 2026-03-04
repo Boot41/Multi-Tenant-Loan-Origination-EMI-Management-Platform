@@ -11,8 +11,10 @@ import com.loanplatform.loan_platform.domain.borrower.repository.BorrowerReposit
 import com.loanplatform.loan_platform.domain.borrower.repository.CreditProfileRepository;
 import com.loanplatform.loan_platform.domain.borrower.repository.KycDocumentRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanApplicationRepository;
+import com.loanplatform.loan_platform.domain.loan.repository.LoanDocumentRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanOfferRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanStateHistoryRepository;
+import com.loanplatform.loan_platform.domain.loan.repository.UnderwriterDecisionRepository;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProduct;
 import com.loanplatform.loan_platform.domain.tenant.model.LoanProductConfigSnapshot;
 import com.loanplatform.loan_platform.domain.tenant.model.Tenant;
@@ -77,6 +79,12 @@ class LoanApplicationFlowIntegrationTest {
     private LoanOfferRepository loanOfferRepository;
 
     @Autowired
+    private LoanDocumentRepository loanDocumentRepository;
+
+    @Autowired
+    private UnderwriterDecisionRepository underwriterDecisionRepository;
+
+    @Autowired
     private LoanStateHistoryRepository loanStateHistoryRepository;
 
     @MockBean
@@ -90,6 +98,8 @@ class LoanApplicationFlowIntegrationTest {
     @BeforeEach
     void setUp() {
         loanStateHistoryRepository.deleteAll();
+        underwriterDecisionRepository.deleteAll();
+        loanDocumentRepository.deleteAll();
         loanOfferRepository.deleteAll();
         loanApplicationRepository.deleteAll();
         creditProfileRepository.deleteAll();

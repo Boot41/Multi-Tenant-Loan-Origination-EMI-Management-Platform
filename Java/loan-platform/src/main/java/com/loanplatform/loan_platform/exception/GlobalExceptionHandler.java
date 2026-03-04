@@ -68,6 +68,16 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, "LOAN_OFFER_EXPIRED", ex.getMessage());
     }
 
+    @ExceptionHandler(UnderwriterDecisionConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleUnderwriterConflict(UnderwriterDecisionConflictException ex) {
+        return build(HttpStatus.CONFLICT, "UNDERWRITER_DECISION_CONFLICT", ex.getMessage());
+    }
+
+    @ExceptionHandler(UnderwriterDecisionNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleUnderwriterNotFound(UnderwriterDecisionNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "UNDERWRITER_DECISION_NOT_FOUND", ex.getMessage());
+    }
+
     @ExceptionHandler(TenantIsolationViolationException.class)
     public ResponseEntity<Map<String, Object>> handleTenantIsolation(TenantIsolationViolationException ex) {
         return build(HttpStatus.FORBIDDEN, "TENANT_ISOLATION_VIOLATION", ex.getMessage());
@@ -99,6 +109,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", ex.getMessage());
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex) {
+        return build(HttpStatus.CONFLICT, "STATE_CONFLICT", ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

@@ -23,6 +23,8 @@ import com.loanplatform.loan_platform.dto.response.UnderwriterQueueItemResponse;
 import com.loanplatform.loan_platform.dto.response.UnderwriterQueueResponse;
 import com.loanplatform.loan_platform.exception.BorrowerNotFoundException;
 import com.loanplatform.loan_platform.exception.LoanApplicationNotFoundException;
+import com.loanplatform.loan_platform.exception.UnderwriterDecisionConflictException;
+import com.loanplatform.loan_platform.exception.UnderwriterDecisionNotFoundException;
 import com.loanplatform.loan_platform.mapper.LoanDocumentMapper;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
 import com.loanplatform.loan_platform.port.outbound.BorrowerNotificationPort;
@@ -94,10 +96,10 @@ public class UnderwriterService {
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
 
         if (application.getStatus() != LoanApplicationStatus.UNDER_VERIFICATION) {
-            throw new IllegalStateException("Application is not in UNDER_VERIFICATION state");
+            throw new UnderwriterDecisionConflictException("Application is not in UNDER_VERIFICATION state");
         }
         if (underwriterDecisionRepository.existsByApplicationId(applicationId)) {
-            throw new IllegalStateException("Underwriter decision already recorded for application");
+            throw new UnderwriterDecisionConflictException("Underwriter decision already recorded for application");
         }
 
         UnderwriterDecision decision = UnderwriterDecision.builder()
@@ -135,7 +137,7 @@ public class UnderwriterService {
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
 
         UnderwriterDecision decision = underwriterDecisionRepository.findByApplicationId(applicationId)
-                .orElseThrow(() -> new IllegalStateException("Underwriter decision not found for application"));
+                .orElseThrow(() -> new UnderwriterDecisionNotFoundException("Underwriter decision not found for application"));
 
         return loanDocumentMapper.toUnderwriterDecisionResponse(application, decision);
     }
