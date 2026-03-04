@@ -10,10 +10,11 @@
 
 ## Auth
 
-All Platform API endpoints require:
+Security in current implementation:
 ```
-Authorization: Bearer {jwt_token}
-X-Tenant-ID: {tenantId}
+POST /api/v1/auth/login => Username/password login, returns JWT
+POST /api/v1/auth/admin/login => Admin-only username/password login, returns JWT
+Use returned JWT in Swagger Authorize (Bearer token) for protected APIs
 ```
 
 ---
@@ -22,10 +23,50 @@ X-Tenant-ID: {tenantId}
 
 ---
 
+### AUTHENTICATION
+
+#### POST /api/v1/auth/login
+Login endpoint for tenant-scoped users (`TENANT_ADMIN`, `BORROWER`), and also supports admin users.
+
+**Request:**
+```json
+{
+  "username": "tenant_admin",
+  "password": "tenant_admin_password",
+  "tenantId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+**Response 200:**
+```json
+{
+  "tokenType": "Bearer",
+  "accessToken": "<JWT>",
+  "expiresInSeconds": 3600,
+  "expiresAt": "2026-03-03T10:30:00Z",
+  "username": "tenant_admin",
+  "roles": ["TENANT_ADMIN"],
+  "tenantId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+#### POST /api/v1/auth/admin/login
+Dedicated login for platform admin.
+
+**Request:**
+```json
+{
+  "username": "platform_admin",
+  "password": "platform_admin_password"
+}
+```
+
 ### FLOW 1 — Tenant Onboarding
 
 #### POST /api/v1/tenants
 Register new tenant.
+
+**Role:** `PLATFORM_ADMIN (JWT with role claim)`
 
 **Request:**
 ```json
@@ -34,7 +75,51 @@ Register new tenant.
   "domain": "abcfinance.com",
   "adminEmail": "admin@abcfinance.com",
   "adminPhone": "+919876543210",
+  "planTier": "ENTERPRISE"
+}
+```
+
+**Response 201:**
+```json
+{
+  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "ABC Finance Ltd",
+  "domain": "abcfinance.com",
+  "status": "ACTIVE",
   "planTier": "ENTERPRISE",
+  "mambuBranchId": "branch_abc_001",
+  "mambuBranchKey": "branch_key_001",
+  "createdAt": "2024-01-15T10:30:00Z"
+}
+```
+
+#### POST /api/v1/loan-products
+Create and map a loan product for the tenant resolved from JWT `tenantId` claim.
+
+**Role:** `TENANT_ADMIN (JWT with tenantId claim)`
+
+**Request:**
+```json
+{
+  "productName": "Personal Loan - ABC",
+  "minLoanAmount": 10000,
+  "maxLoanAmount": 1000000,
+  "minTenureMonths": 6,
+  "maxTenureMonths": 60,
+  "annualInterestRate": 14.5,
+  "processingFeePercent": 1.5,
+  "prepaymentPenaltyPercent": 2.0,
+  "currency": "INR"
+}
+```
+
+**Response 201:**
+```json
+{
+  "loanProductId": "a6f8fd7b-c468-4a0b-aead-4f296ac251d8",
+  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
+  "mambuProductId": "LP_ABC_001",
+  "mambuProductKey": "loan_product_key_001",
   "loanProductConfig": {
     "productName": "Personal Loan - ABC",
     "minLoanAmount": 10000,
@@ -45,25 +130,19 @@ Register new tenant.
     "processingFeePercent": 1.5,
     "prepaymentPenaltyPercent": 2.0,
     "currency": "INR"
-  }
+  },
+  "createdAt": "2024-01-15T10:35:00Z"
 }
 ```
 
-**Response 201:**
-```json
-{
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "ABC Finance Ltd",
-  "domain": "abcfinance.com",
-  "status": "ACTIVE",
-  "planTier": "ENTERPRISE",
-  "mambuBranchId": "branch_abc_001",
-  "mambuLoanProductKey": "LP_ABC_001",
-  "createdAt": "2024-01-15T10:30:00Z"
-}
-```
+#### GET /api/v1/loan-products
+List all loan products mapped for tenant from JWT `tenantId` claim.
+
+**Role:** `TENANT_ADMIN (JWT with tenantId claim)`
 
 #### GET /api/v1/tenants/{tenantId}
+**Role:** `PLATFORM_ADMIN (JWT with role claim)`
+
 **Response 200:**
 ```json
 {
@@ -73,20 +152,23 @@ Register new tenant.
   "status": "ACTIVE",
   "planTier": "ENTERPRISE",
   "mambuBranchId": "branch_abc_001",
-  "mambuLoanProductKey": "LP_ABC_001",
-  "loanProductConfig": { /* same as request */ },
+  "mambuBranchKey": "branch_key_001",
   "createdAt": "2024-01-15T10:30:00Z",
   "updatedAt": "2024-01-15T10:30:00Z"
 }
 ```
 
 #### PUT /api/v1/tenants/{tenantId}/activate
+**Role:** `PLATFORM_ADMIN (JWT with role claim)`
+
 **Response 200:**
 ```json
 { "tenantId": "...", "status": "ACTIVE", "activatedAt": "2024-01-15T10:35:00Z" }
 ```
 
 #### PUT /api/v1/tenants/{tenantId}/suspend
+**Role:** `PLATFORM_ADMIN (JWT with role claim)`
+
 **Request:** `{ "reason": "Payment overdue" }`
 **Response 200:**
 ```json
@@ -97,78 +179,126 @@ Register new tenant.
 
 ### FLOW 2 — Borrower Registration
 
-#### POST /api/v1/borrowers
+#### GET /api/v1/tenants/public
+**Role:** Public (no JWT)
+
+Returns all `ACTIVE` tenants with loan product comparison data.
+
+**Response 200:**
+```json
+[
+  {
+    "tenantId": "550e8400-e29b-41d4-a716-446655440000",
+    "tenantName": "ABC Finance Ltd",
+    "loanProducts": [
+      {
+        "productName": "Personal Loan - ABC",
+        "interestRate": 14.5,
+        "minAmount": 10000,
+        "maxAmount": 500000,
+        "minTenure": 6,
+        "maxTenure": 60
+      }
+    ]
+  }
+]
+```
+
+#### POST /api/v1/auth/register
+**Role:** Public (no JWT)
+
 **Request:**
 ```json
 {
   "firstName": "Rahul",
   "lastName": "Sharma",
+  "email": "rahul.sharma@email.com",
+  "password": "S3cureP@ss",
+  "mobile": "+919876543210",
   "dateOfBirth": "1990-05-15",
   "gender": "MALE",
   "panNumber": "ABCDE1234F",
-  "aadhaarNumber": "XXXX-XXXX-1234",
-  "email": "rahul.sharma@email.com",
-  "mobileNumber": "+919876543210",
+  "aadhaarNumber": "987654321234",
+  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
   "address": {
     "line1": "123 MG Road",
     "city": "Bengaluru",
     "state": "Karnataka",
-    "pincode": "560001",
-    "country": "IN"
-  },
-  "employmentType": "SALARIED",
-  "employerName": "Infosys Ltd",
-  "monthlyIncome": 75000
+    "pincode": "560001"
+  }
 }
 ```
 
 **Response 201:**
 ```json
 {
-  "borrowerId": "b550e840-e29b-41d4-a716-446655440001",
-  "firstName": "Rahul",
-  "lastName": "Sharma",
-  "panNumber": "ABCDE1234F",
-  "aadhaarLastFour": "1234",
-  "email": "rahul.sharma@email.com",
-  "mobileNumber": "+919876543210",
-  "kycStatus": "PENDING",
-  "mambuClientId": "cli_rahul_001",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "createdAt": "2024-01-15T11:00:00Z"
+  "accessToken": "<BORROWER_JWT>"
 }
 ```
 
-#### POST /api/v1/borrowers/{borrowerId}/kyc
+#### POST /api/v1/kyc/submit
+**Role:** `BORROWER`
+
 **Request:**
 ```json
 {
-  "documentType": "AADHAAR",
-  "documentNumber": "XXXX-XXXX-1234",
-  "documentReference": "s3://kyc-docs/borrower-id/aadhaar.pdf",
-  "issuedDate": "2015-01-01",
-  "expiryDate": null
+  "documents": [
+    {
+      "documentType": "PAN_CARD",
+      "documentNumber": "ABCDE1234F",
+      "documentReference": "s3://kyc-docs/borrower-id/pan.pdf"
+    },
+    {
+      "documentType": "AADHAAR",
+      "documentNumber": "XXXXXXXX1234",
+      "documentReference": "s3://kyc-docs/borrower-id/aadhaar.pdf"
+    }
+  ]
 }
 ```
 **Response 201:**
 ```json
 {
-  "kycDocumentId": "kyc_001",
-  "borrowerId": "b550e840...",
-  "documentType": "AADHAAR",
-  "status": "PENDING",
-  "submittedAt": "2024-01-15T11:05:00Z"
+  "submittedDocs": [
+    {
+      "kycDocumentId": "8c8c4dd4-9dd1-4afe-90d0-1ce84a52658f",
+      "borrowerId": "b550e840-e29b-41d4-a716-446655440001",
+      "documentType": "PAN_CARD",
+      "status": "PENDING",
+      "documentReference": "s3://kyc-docs/borrower-id/pan.pdf"
+    }
+  ]
 }
 ```
 
-#### PUT /api/v1/borrowers/{borrowerId}/kyc/verify
-**Request:** `{ "kycDocumentId": "kyc_001", "decision": "VERIFIED", "remarks": "Document authentic" }`
+#### PUT /api/v1/admin/kyc/{kycDocumentId}/verify
+**Role:** `TENANT_ADMIN (JWT with tenantId claim)`
+
+**Request (verified):**
+```json
+{ "decision": "VERIFIED" }
+```
+**Request (rejected):**
+```json
+{ "decision": "REJECTED", "rejectionReason": "Document mismatch" }
+```
 **Response 200:**
 ```json
-{ "kycDocumentId": "kyc_001", "status": "VERIFIED", "verifiedAt": "2024-01-15T11:10:00Z", "verifiedBy": "admin@abcfinance.com" }
+{
+  "kycDocumentId": "8c8c4dd4-9dd1-4afe-90d0-1ce84a52658f",
+  "status": "VERIFIED",
+  "verifiedAt": "2026-03-03T10:10:00Z"
+}
 ```
 
-#### POST /api/v1/borrowers/{borrowerId}/credit-profile
+#### GET /api/v1/admin/kyc/pending
+**Role:** `TENANT_ADMIN (JWT with tenantId claim)`
+
+Returns all non-archived KYC documents with status `PENDING` for the admin tenant.
+
+#### POST /api/v1/credit-profile
+**Role:** `BORROWER (JWT with tenantId + borrowerId claims)`
+
 **Request:**
 ```json
 {
@@ -177,19 +307,19 @@ Register new tenant.
   "monthlyIncome": 75000,
   "existingEmiObligations": 5000,
   "employmentType": "SALARIED",
-  "employmentMonths": 36,
-  "reportFetchedAt": "2024-01-15T10:00:00Z"
+  "employerName": "Infosys Ltd",
+  "employmentMonths": 36
 }
 ```
 **Response 201:**
 ```json
 {
-  "creditProfileId": "cp_001",
-  "borrowerId": "b550e840...",
+  "creditProfileId": "f4b0a440-d8d8-4a27-a249-e645f4b6f00b",
+  "borrowerId": "b550e840-e29b-41d4-a716-446655440001",
   "creditScore": 720,
+  "creditBureau": "CIBIL",
   "dtiRatio": 6.67,
-  "eligibilityCategory": "PRIME",
-  "createdAt": "2024-01-15T11:15:00Z"
+  "eligibilityCategory": "NEAR_PRIME"
 }
 ```
 

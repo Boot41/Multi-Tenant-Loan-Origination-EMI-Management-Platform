@@ -1,7 +1,6 @@
 package com.loanplatform.loan_platform.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.loanplatform.loan_platform.dto.request.LoanProductConfigRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,8 +24,7 @@ public class TenantResponse {
     private String status;
     private String planTier;
     private String mambuBranchId;
-    private String mambuLoanProductKey;
-    private LoanProductConfigRequest loanProductConfig;
+    private String mambuBranchKey;
     private Instant createdAt;
     private Instant updatedAt;
 }

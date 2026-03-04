@@ -1,7 +1,6 @@
 package com.loanplatform.loan_platform.domain.tenant.model;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -44,14 +43,11 @@ public class Tenant {
     @Column(name = "mambu_branch_id", length = 100)
     private String mambuBranchId;
 
-    @Column(name = "mambu_loan_product_id", length = 100)
-    private String mambuLoanProductId;
+    @Column(name = "mambu_branch_encoded_key", length = 100)
+    private String mambuBranchEncodedKey;
 
     @Column(name = "plan_tier", nullable = false, length = 30)
     private String planTier;
-
-    @Embedded
-    private LoanProductConfigSnapshot loanProductConfig;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

@@ -1,6 +1,8 @@
 package com.loanplatform.loan_platform.port.outbound;
 
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductResponse;
 import com.loanplatform.loan_platform.dto.request.LoanProductConfigRequest;
 
@@ -8,4 +10,6 @@ public interface MambuPort {
     MambuBranchResponse createBranch(String tenantId, String name, String adminEmail, String adminPhone);
 
     MambuLoanProductResponse createLoanProduct(String branchEncodedKey, LoanProductConfigRequest config);
+
+    MambuClientResponse createClient(MambuClientCreateRequest request);
 }

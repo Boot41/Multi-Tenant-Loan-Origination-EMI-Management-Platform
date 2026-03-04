@@ -1,8 +1,10 @@
 package com.loanplatform.loan_platform.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -17,13 +19,38 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(TenantNotFoundException.class)
-    public ResponseEntity<Map<String, Object>> handleNotFound(TenantNotFoundException ex) {
+    public ResponseEntity<Map<String, Object>> handleTenantNotFound(TenantNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", ex.getMessage());
     }
 
-    @ExceptionHandler(TenantConflictException.class)
-    public ResponseEntity<Map<String, Object>> handleConflict(TenantConflictException ex) {
-        return build(HttpStatus.CONFLICT, "TENANT_CONFLICT", ex.getMessage());
+    @ExceptionHandler(BorrowerNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleBorrowerNotFound(BorrowerNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "BORROWER_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(KycDocumentNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleKycNotFound(KycDocumentNotFoundException ex) {
+        return build(HttpStatus.NOT_FOUND, "KYC_DOCUMENT_NOT_FOUND", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicatePanException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicatePan(DuplicatePanException ex) {
+        return build(HttpStatus.CONFLICT, "DUPLICATE_PAN", ex.getMessage());
+    }
+
+    @ExceptionHandler({BorrowerConflictException.class, TenantConflictException.class})
+    public ResponseEntity<Map<String, Object>> handleConflict(RuntimeException ex) {
+        return build(HttpStatus.CONFLICT, "CONFLICT", ex.getMessage());
+    }
+
+    @ExceptionHandler(KycNotVerifiedException.class)
+    public ResponseEntity<Map<String, Object>> handleKycNotVerified(KycNotVerifiedException ex) {
+        return build(HttpStatus.UNPROCESSABLE_ENTITY, "KYC_NOT_VERIFIED", ex.getMessage());
+    }
+
+    @ExceptionHandler(TenantIsolationViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleTenantIsolation(TenantIsolationViolationException ex) {
+        return build(HttpStatus.FORBIDDEN, "TENANT_ISOLATION_VIOLATION", ex.getMessage());
     }
 
     @ExceptionHandler(MambuIntegrationException.class)
@@ -51,7 +78,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
-        return build(HttpStatus.CONFLICT, "TENANT_CONFLICT", "Tenant domain already exists");
+        return build(HttpStatus.CONFLICT, "DATA_INTEGRITY_VIOLATION", "Duplicate or invalid data");
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Map<String, Object>> handleAuthentication(AuthenticationException ex) {
+        return build(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        return build(HttpStatus.FORBIDDEN, "ACCESS_DENIED", "Access is denied");
     }
 
     @ExceptionHandler(Exception.class)

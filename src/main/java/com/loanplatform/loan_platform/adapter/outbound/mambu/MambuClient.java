@@ -2,6 +2,8 @@ package com.loanplatform.loan_platform.adapter.outbound.mambu;
 
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductResponse;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -16,4 +18,7 @@ public interface MambuClient {
 
     @PostMapping("/api/v2/loanproducts")
     MambuLoanProductResponse createLoanProduct(@RequestBody MambuLoanProductCreateRequest request);
+
+    @PostMapping("/api/v2/clients")
+    MambuClientResponse createClient(@RequestBody MambuClientCreateRequest request);
 }

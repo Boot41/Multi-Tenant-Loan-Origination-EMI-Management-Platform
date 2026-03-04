@@ -2,6 +2,8 @@ package com.loanplatform.loan_platform.adapter.outbound.mambu;
 
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductResponse;
 import com.loanplatform.loan_platform.dto.request.LoanProductConfigRequest;
@@ -69,5 +71,10 @@ public class MambuAdapter implements MambuPort {
                 .build();
 
         return mambuClient.createLoanProduct(request);
+    }
+
+    @Override
+    public MambuClientResponse createClient(MambuClientCreateRequest request) {
+        return mambuClient.createClient(request);
     }
 }

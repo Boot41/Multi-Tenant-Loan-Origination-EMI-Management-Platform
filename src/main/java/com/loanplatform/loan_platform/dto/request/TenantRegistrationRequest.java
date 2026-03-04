@@ -1,10 +1,8 @@
 package com.loanplatform.loan_platform.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,8 +35,4 @@ public class TenantRegistrationRequest {
     @NotBlank
     @Schema(example = "ENTERPRISE")
     private String planTier;
-
-    @Valid
-    @NotNull
-    private LoanProductConfigRequest loanProductConfig;
 }

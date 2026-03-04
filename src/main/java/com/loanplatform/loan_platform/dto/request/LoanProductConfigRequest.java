@@ -16,7 +16,7 @@ import java.math.BigDecimal;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Loan product configuration used during tenant onboarding")
+@Schema(description = "Loan product configuration payload")
 public class LoanProductConfigRequest {
 
     @NotBlank

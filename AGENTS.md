@@ -206,8 +206,8 @@ After all tests pass, generate `/docs/sessions/session-flow-{N}-{timestamp}.md`:
 
 | Flow | Name | Status |
 |------|------|--------|
-| 1 | Tenant Onboarding | ⬜ NOT STARTED |
-| 2 | Borrower Registration & KYC | ⬜ NOT STARTED |
+| 1 | Tenant Onboarding | ✅ COMPLETE |
+| 2 | Borrower Registration & KYC | ✅ COMPLETE |
 | 3 | Loan Application & Offer Generation | ⬜ NOT STARTED |
 | 4 | Document Submission & Approval | ⬜ NOT STARTED |
 | 5 | Loan Disbursement & Schedule | ⬜ NOT STARTED |
