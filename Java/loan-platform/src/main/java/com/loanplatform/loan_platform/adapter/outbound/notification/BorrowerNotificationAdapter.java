@@ -35,4 +35,10 @@ public class BorrowerNotificationAdapter implements BorrowerNotificationPort {
         log.info("Loan rejected borrowerId={} tenantId={} applicationId={} reason={}",
                 borrowerId, tenantId, applicationId, reason);
     }
+
+    @Override
+    public void onLoanDisbursed(UUID borrowerId, UUID tenantId, UUID applicationId, String summaryMessage) {
+        log.info("Loan disbursed borrowerId={} tenantId={} applicationId={} summary={}",
+                borrowerId, tenantId, applicationId, summaryMessage);
+    }
 }

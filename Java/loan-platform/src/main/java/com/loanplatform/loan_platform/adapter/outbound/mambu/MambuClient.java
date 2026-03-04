@@ -5,13 +5,17 @@ import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuBranchResp
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuClientResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanAccountResponse;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanDisbursementResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanApproveRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanCreateRequest;
+import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuRepaymentScheduleResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanSimulationResponse;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductCreateRequest;
 import com.loanplatform.loan_platform.adapter.outbound.mambu.dto.MambuLoanProductResponse;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,4 +41,11 @@ public interface MambuClient {
     @PostMapping("/api/v2/loans/{loanId}/approve")
     MambuLoanAccountResponse approveLoanAccount(@PathVariable("loanId") String loanId,
                                                 @RequestBody MambuLoanApproveRequest request);
+
+    @PostMapping("/api/v2/loans/{loanId}/disbursement")
+    MambuLoanDisbursementResponse disburseLoan(@PathVariable("loanId") String loanId,
+                                               @RequestBody MambuLoanDisbursementRequest request);
+
+    @GetMapping("/api/v2/loans/{loanId}/schedule")
+    MambuRepaymentScheduleResponse getRepaymentSchedule(@PathVariable("loanId") String loanId);
 }

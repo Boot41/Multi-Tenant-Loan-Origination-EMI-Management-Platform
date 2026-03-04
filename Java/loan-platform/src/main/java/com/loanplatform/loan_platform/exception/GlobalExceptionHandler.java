@@ -78,6 +78,23 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, "UNDERWRITER_DECISION_NOT_FOUND", ex.getMessage());
     }
 
+    @ExceptionHandler(DisbursementPreconditionFailedException.class)
+    public ResponseEntity<Map<String, Object>> handleDisbursementPreconditions(DisbursementPreconditionFailedException ex) {
+        Map<String, Object> body = baseBody(HttpStatus.UNPROCESSABLE_ENTITY, "DISBURSEMENT_PRECONDITION_FAILED", ex.getMessage());
+        body.put("failedConditions", ex.getFailedConditions());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(body);
+    }
+
+    @ExceptionHandler(DisbursementInProgressException.class)
+    public ResponseEntity<Map<String, Object>> handleDisbursementInProgress(DisbursementInProgressException ex) {
+        return build(HttpStatus.CONFLICT, "DISBURSEMENT_IN_PROGRESS", ex.getMessage());
+    }
+
+    @ExceptionHandler(RepaymentSchedulePersistenceException.class)
+    public ResponseEntity<Map<String, Object>> handleSchedulePersistence(RepaymentSchedulePersistenceException ex) {
+        return build(HttpStatus.BAD_GATEWAY, "SCHEDULE_PERSISTENCE_ERROR", ex.getMessage());
+    }
+
     @ExceptionHandler(TenantIsolationViolationException.class)
     public ResponseEntity<Map<String, Object>> handleTenantIsolation(TenantIsolationViolationException ex) {
         return build(HttpStatus.FORBIDDEN, "TENANT_ISOLATION_VIOLATION", ex.getMessage());
@@ -137,11 +154,16 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> build(HttpStatus status, String code, String message) {
+        Map<String, Object> body = baseBody(status, code, message);
+        return ResponseEntity.status(status).body(body);
+    }
+
+    private Map<String, Object> baseBody(HttpStatus status, String code, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", Instant.now());
         body.put("errorCode", code);
         body.put("message", message);
         body.put("status", status.value());
-        return ResponseEntity.status(status).body(body);
+        return body;
     }
 }
