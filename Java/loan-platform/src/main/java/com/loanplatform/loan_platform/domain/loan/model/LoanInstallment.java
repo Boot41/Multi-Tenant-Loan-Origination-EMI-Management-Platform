@@ -63,11 +63,44 @@ public class LoanInstallment {
     @Column(name = "status", nullable = false, length = 30)
     private LoanInstallmentStatus status;
 
+    @Column(name = "stripe_payment_intent_id", length = 120)
+    private String stripePaymentIntentId;
+
+    @Column(name = "stripe_payment_status", length = 40)
+    private String stripePaymentStatus;
+
     @Column(name = "mambu_installment_state", length = 30)
     private String mambuInstallmentState;
 
     @Column(name = "last_paid_date")
     private LocalDate lastPaidDate;
+
+    @Column(name = "paid_date")
+    private LocalDate paidDate;
+
+    @Column(name = "retry_count", nullable = false)
+    private Integer retryCount;
+
+    @Column(name = "last_retry_at")
+    private Instant lastRetryAt;
+
+    @Column(name = "payment_failure_reason", length = 500)
+    private String paymentFailureReason;
+
+    @Column(name = "mambu_sync_pending", nullable = false)
+    private boolean mambuSyncPending;
+
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
+    @Column(name = "waived_reason", length = 500)
+    private String waivedReason;
+
+    @Column(name = "waived_by")
+    private UUID waivedBy;
+
+    @Column(name = "waived_at")
+    private Instant waivedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -82,6 +115,9 @@ public class LoanInstallment {
         this.updatedAt = now;
         if (this.status == null) {
             this.status = LoanInstallmentStatus.PENDING;
+        }
+        if (this.retryCount == null) {
+            this.retryCount = 0;
         }
     }
 

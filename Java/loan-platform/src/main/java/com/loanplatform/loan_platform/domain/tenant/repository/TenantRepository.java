@@ -14,4 +14,6 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
     Optional<Tenant> findByDomain(String domain);
 
     List<Tenant> findByStatusOrderByCreatedAtDesc(TenantStatus status);
+
+    List<Tenant> findByStatusAndStripeAccountIdIsNotNullOrderByCreatedAtDesc(TenantStatus status);
 }
