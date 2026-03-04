@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -109,5 +110,13 @@ public class MambuAdapter implements MambuPort {
     @Override
     public MambuRepaymentScheduleResponse getRepaymentSchedule(String loanId) {
         return mambuClient.getRepaymentSchedule(loanId);
+    }
+
+    @Override
+    public MambuLoanAccountResponse patchLoanState(String loanId, String loanState, String notes) {
+        return mambuClient.patchLoanState(loanId, Map.of(
+                "loanState", loanState,
+                "notes", notes == null ? "" : notes
+        ));
     }
 }

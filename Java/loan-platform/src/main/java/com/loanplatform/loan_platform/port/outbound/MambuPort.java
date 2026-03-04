@@ -30,4 +30,6 @@ public interface MambuPort {
     MambuLoanDisbursementResponse disburseLoan(String loanId, MambuLoanDisbursementRequest request);
 
     MambuRepaymentScheduleResponse getRepaymentSchedule(String loanId);
+
+    MambuLoanAccountResponse patchLoanState(String loanId, String loanState, String notes);
 }

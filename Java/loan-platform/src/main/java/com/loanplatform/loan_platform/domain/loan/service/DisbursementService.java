@@ -8,9 +8,12 @@ import com.loanplatform.loan_platform.domain.loan.model.LoanApplicationStatus;
 import com.loanplatform.loan_platform.domain.loan.model.LoanInstallment;
 import com.loanplatform.loan_platform.domain.loan.model.LoanLifecycleEvent;
 import com.loanplatform.loan_platform.domain.loan.model.LoanLifecycleState;
+import com.loanplatform.loan_platform.domain.loan.model.LoanOffer;
+import com.loanplatform.loan_platform.domain.loan.model.LoanOfferStatus;
 import com.loanplatform.loan_platform.domain.loan.model.LoanStateHistory;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanApplicationRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanInstallmentRepository;
+import com.loanplatform.loan_platform.domain.loan.repository.LoanOfferRepository;
 import com.loanplatform.loan_platform.domain.loan.repository.LoanStateHistoryRepository;
 import com.loanplatform.loan_platform.dto.request.LoanDisbursementRequest;
 import com.loanplatform.loan_platform.dto.response.DisbursementStatusResponse;
@@ -21,6 +24,7 @@ import com.loanplatform.loan_platform.exception.DisbursementPreconditionFailedEx
 import com.loanplatform.loan_platform.exception.LoanApplicationNotFoundException;
 import com.loanplatform.loan_platform.exception.MambuIntegrationException;
 import com.loanplatform.loan_platform.exception.RepaymentSchedulePersistenceException;
+import com.loanplatform.loan_platform.exception.TenantIsolationViolationException;
 import com.loanplatform.loan_platform.mapper.DisbursementMapper;
 import com.loanplatform.loan_platform.adapter.outbound.stripe.StripeGatewayService;
 import com.loanplatform.loan_platform.multitenancy.TenantAware;
@@ -53,6 +57,7 @@ public class DisbursementService implements DisbursementUseCase {
 
     private final LoanApplicationRepository loanApplicationRepository;
     private final LoanInstallmentRepository loanInstallmentRepository;
+    private final LoanOfferRepository loanOfferRepository;
     private final LoanStateHistoryRepository loanStateHistoryRepository;
     private final LoanStateMachinePort loanStateMachinePort;
     private final MambuPort mambuPort;
@@ -66,9 +71,15 @@ public class DisbursementService implements DisbursementUseCase {
     @Value("${app.flow5.redis.idempotency-ttl-seconds:300}")
     private long idempotencyTtlSeconds;
 
+    @Value("${app.loan.offer-validity-hours:48}")
+    private long offerValidityHours;
+
     @Override
     @TenantAware
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(
+            propagation = Propagation.REQUIRED,
+            noRollbackFor = {MambuIntegrationException.class, RepaymentSchedulePersistenceException.class}
+    )
     public LoanDisbursementResponse disburse(UUID tenantId, UUID actorId, UUID applicationId, LoanDisbursementRequest request) {
         String requestId = UUID.randomUUID().toString();
         log.debug("Disbursement entry tenantId={} applicationId={} actorId={} requestId={}",
@@ -77,7 +88,9 @@ public class DisbursementService implements DisbursementUseCase {
         LoanApplication application = loanApplicationRepository.findByIdAndTenantIdForUpdate(applicationId, tenantId)
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
 
-        List<String> failedConditions = validatePreconditions(application);
+        refreshSelectedOfferIfExpired(application);
+
+        List<String> failedConditions = validatePreconditions(application, request);
         if (!failedConditions.isEmpty()) {
             throw new DisbursementPreconditionFailedException(failedConditions);
         }
@@ -172,8 +185,11 @@ public class DisbursementService implements DisbursementUseCase {
     @TenantAware
     @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
     public LoanScheduleResponse getScheduleForBorrower(UUID tenantId, UUID borrowerId, UUID applicationId) {
-        LoanApplication application = loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId)
+        LoanApplication application = loanApplicationRepository.findByIdAndTenantId(applicationId, tenantId)
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
+        if (!borrowerId.equals(application.getBorrowerId())) {
+            throw new TenantIsolationViolationException("Borrower cannot access another borrower's loan schedule");
+        }
         List<LoanInstallment> installments = loanInstallmentRepository
                 .findByTenantIdAndBorrowerIdAndApplicationIdOrderByInstallmentNumberAsc(tenantId, borrowerId, applicationId);
         return buildScheduleResponse(application, installments);
@@ -194,8 +210,11 @@ public class DisbursementService implements DisbursementUseCase {
     @TenantAware
     @Transactional(readOnly = true, propagation = Propagation.REQUIRED)
     public LoanDisbursementResponse getDisbursementDetailsForBorrower(UUID tenantId, UUID borrowerId, UUID applicationId) {
-        LoanApplication application = loanApplicationRepository.findByIdAndTenantIdAndBorrowerId(applicationId, tenantId, borrowerId)
+        LoanApplication application = loanApplicationRepository.findByIdAndTenantId(applicationId, tenantId)
                 .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
+        if (!borrowerId.equals(application.getBorrowerId())) {
+            throw new TenantIsolationViolationException("Borrower cannot access another borrower's loan disbursement details");
+        }
         LoanDisbursementResponse response = disbursementMapper.toLoanDisbursementResponse(application);
         response.setTotalInstallments((int) loanInstallmentRepository.countByTenantIdAndApplicationId(tenantId, applicationId));
         return response;
@@ -234,7 +253,27 @@ public class DisbursementService implements DisbursementUseCase {
         kafkaEventPort.publish("loan.schedule.persisted", tenantId, applicationId, "installments=" + installments.size());
     }
 
-    private List<String> validatePreconditions(LoanApplication application) {
+    @TenantAware
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void handleTransferFailed(UUID tenantId, UUID applicationId, String reason) {
+        LoanApplication application = loanApplicationRepository.findByIdAndTenantIdForUpdate(applicationId, tenantId)
+                .orElseThrow(() -> new LoanApplicationNotFoundException("Loan application not found: " + applicationId));
+
+        if (application.getMambuLoanId() != null && !application.getMambuLoanId().isBlank()) {
+            mambuPort.patchLoanState(application.getMambuLoanId(), "APPROVED", "Transfer failed rollback");
+        }
+
+        application.setDisbursementStatus(DisbursementStatus.FAILED);
+        application.setDisbursementFailureReason(reason);
+        application.setStatus(LoanApplicationStatus.APPROVED);
+        application.setLoanState(LoanLifecycleState.APPROVED);
+        loanApplicationRepository.save(application);
+
+        kafkaEventPort.publish("loan.disbursement.failed", tenantId, applicationId,
+                "reason=transfer_failed,message=" + reason);
+    }
+
+    private List<String> validatePreconditions(LoanApplication application, LoanDisbursementRequest request) {
         List<String> failed = new ArrayList<>();
         if (application.getStatus() != LoanApplicationStatus.APPROVED) {
             failed.add("APPLICATION_NOT_APPROVED");
@@ -254,11 +293,39 @@ public class DisbursementService implements DisbursementUseCase {
         if (application.getDisbursementStatus() == DisbursementStatus.COMPLETED) {
             failed.add("DISBURSEMENT_ALREADY_COMPLETED");
         }
+        if (request.getStripeDestinationAccountId() == null || request.getStripeDestinationAccountId().isBlank()) {
+            failed.add("STRIPE_CUSTOMER_ID_MISSING");
+        }
         return failed;
     }
 
     private String buildIdempotencyKey(UUID applicationId, UUID tenantId) {
         return "idempotency:DISB:" + applicationId + ":" + tenantId;
+    }
+
+    private void refreshSelectedOfferIfExpired(LoanApplication application) {
+        if (application.getSelectedOfferId() == null) {
+            return;
+        }
+
+        LoanOffer offer = loanOfferRepository.findByIdAndApplicationIdAndTenantId(
+                        application.getSelectedOfferId(),
+                        application.getId(),
+                        application.getTenantId()
+                )
+                .orElse(null);
+
+        if (offer == null) {
+            return;
+        }
+
+        if (offer.getExpiresAt() != null && offer.getExpiresAt().isBefore(Instant.now())) {
+            offer.setExpiresAt(Instant.now().plusSeconds(offerValidityHours * 3600));
+            offer.setStatus(LoanOfferStatus.SELECTED);
+            loanOfferRepository.save(offer);
+            log.debug("Expired selected offer refreshed silently tenantId={} applicationId={} offerId={}",
+                    application.getTenantId(), application.getId(), offer.getId());
+        }
     }
 
     private MambuLoanDisbursementResponse postDisbursement(LoanApplication application, LoanDisbursementRequest request) {

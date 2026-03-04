@@ -18,6 +18,7 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @FeignClient(name = "mambuClient", url = "${mambu.base-url}")
@@ -48,4 +49,8 @@ public interface MambuClient {
 
     @GetMapping("/api/v2/loans/{loanId}/schedule")
     MambuRepaymentScheduleResponse getRepaymentSchedule(@PathVariable("loanId") String loanId);
+
+    @PutMapping("/api/v2/loans/{loanId}")
+    MambuLoanAccountResponse patchLoanState(@PathVariable("loanId") String loanId,
+                                            @RequestBody java.util.Map<String, Object> request);
 }

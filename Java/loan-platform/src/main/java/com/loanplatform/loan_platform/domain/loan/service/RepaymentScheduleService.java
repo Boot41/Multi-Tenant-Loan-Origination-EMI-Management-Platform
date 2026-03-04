@@ -29,7 +29,10 @@ public class RepaymentScheduleService {
     private final LoanInstallmentRepository loanInstallmentRepository;
 
     @TenantAware
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional(
+            propagation = Propagation.REQUIRED,
+            noRollbackFor = RepaymentSchedulePersistenceException.class
+    )
     public List<LoanInstallment> fetchAndPersistSchedule(LoanApplication application) {
         try {
             MambuRepaymentScheduleResponse response = mambuPort.getRepaymentSchedule(application.getMambuLoanId());
