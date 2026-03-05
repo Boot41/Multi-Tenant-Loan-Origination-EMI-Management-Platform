@@ -213,7 +213,7 @@ After all tests pass, generate `/docs/sessions/session-flow-{N}-{timestamp}.md`:
 | 5 | Loan Disbursement & Schedule | ✅ COMPLETE |
 | 6 | EMI Collection & Reconciliation | 🔵 IN PROGRESS |
 | 7 | Prepayment & Foreclosure | 🔵 IN PROGRESS |
-| 8 | NPA Flagging & Recovery | ⬜ NOT STARTED |
+| 8 | NPA Flagging & Recovery | ✅ COMPLETE |
 | 9 | Tenant Admin Dashboard & Analytics | ⬜ NOT STARTED |
 | 10 | Loan Lifecycle State Machine | ⬜ NOT STARTED |
 | 11 | AI Chatbot Advisory | ⬜ NOT STARTED |

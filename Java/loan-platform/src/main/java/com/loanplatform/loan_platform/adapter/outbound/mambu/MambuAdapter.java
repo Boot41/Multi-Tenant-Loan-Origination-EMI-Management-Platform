@@ -133,9 +133,14 @@ public class MambuAdapter implements MambuPort {
 
     @Override
     public MambuLoanAccountResponse patchLoanState(String loanId, String loanState, String notes) {
+        String normalizedNotes = notes == null ? "" : notes;
         return mambuClient.patchLoanState(loanId, Map.of(
                 "loanState", loanState,
-                "notes", notes == null ? "" : notes
+                "notes", normalizedNotes,
+                "notesArray", java.util.List.of(java.util.Map.of(
+                        "notes", normalizedNotes,
+                        "creationDate", LocalDate.now().toString()
+                ))
         ));
     }
 }

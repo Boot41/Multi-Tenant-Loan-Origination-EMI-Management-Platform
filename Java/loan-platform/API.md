@@ -511,6 +511,8 @@ Returns all non-archived KYC documents with status `PENDING` for the admin tenan
   "stripeDestinationAccountId": "acct_1ABCxyz123"
 }
 ```
+For local Docker testing, mock transfer mode supports destination ids with prefix `acct_mock_` (example: `acct_mock_test_001`).
+
 **Response 200:**
 ```json
 {
@@ -855,6 +857,8 @@ Returns NOC metadata only after successful foreclosure (`CLOSED_OBLIGATIONS_MET`
 ### FLOW 8 — NPA
 
 #### GET /api/v1/admin/npa
+**Role:** `TENANT_ADMIN`
+**Query:** `?page=0&size=20`
 **Response 200:**
 ```json
 {
@@ -874,11 +878,17 @@ Returns NOC metadata only after successful foreclosure (`CLOSED_OBLIGATIONS_MET`
 ```
 
 #### POST /api/v1/admin/npa/{loanAccountId}/override
+**Role:** `TENANT_ADMIN`
 **Request:** `{ "overrideReason": "Settlement agreed", "adminNote": "Borrower paid 50% lump sum" }`
 **Response 200:**
 ```json
 { "loanAccountId": "laccount_002", "npaLockCleared": true, "overriddenAt": "2024-06-01T10:00:00Z" }
 ```
+
+**Behavior Notes:**
+- Loans are auto-flagged when any unpaid installment reaches `90+ DPD`.
+- Day `1/7/30` internal escalation stages are tracked as `DAY_1_REMINDER`, `DAY_7_ESCALATION`, `DAY_30_LEGAL_ESCALATION`.
+- Day 30 escalation updates internal state to legal escalation and keeps Mambu account state as `NON_PERFORMING`.
 
 ---
 
